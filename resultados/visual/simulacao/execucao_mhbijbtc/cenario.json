@@ -1,0 +1,303 @@
+{
+  "equipes": [
+    {
+      "id_equipe": "E1",
+      "nome": "Patrulha Leste",
+      "especialidade": "Resposta inicial",
+      "integrantes": 2,
+      "posicao_base": [
+        8,
+        5
+      ]
+    },
+    {
+      "id_equipe": "E2",
+      "nome": "Patrulha Oeste",
+      "especialidade": "Atendimento especializado",
+      "integrantes": 2,
+      "posicao_base": [
+        2,
+        5
+      ]
+    }
+  ],
+  "ocorrencias": [
+    {
+      "id_ocorrencia": "OC001",
+      "crime": "Ameaça",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        4,
+        5
+      ],
+      "prioridade": 5,
+      "instante_chamado": 0,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC002",
+      "crime": "Ameaça",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        9,
+        4
+      ],
+      "prioridade": 5,
+      "instante_chamado": 0,
+      "status": "pendente",
+      "situacao_em_andamento": "sim"
+    },
+    {
+      "id_ocorrencia": "OC003",
+      "crime": "Lesão corporal",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        3,
+        7
+      ],
+      "prioridade": 3,
+      "instante_chamado": 1,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC004",
+      "crime": "Descumprimento de medida protetiva",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        10,
+        5
+      ],
+      "prioridade": 6,
+      "instante_chamado": 2,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC005",
+      "crime": "Violência doméstica",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        5,
+        7
+      ],
+      "prioridade": 4,
+      "instante_chamado": 6,
+      "status": "pendente",
+      "necessidade_socorro_relatada": "sim"
+    },
+    {
+      "id_ocorrencia": "OC006",
+      "crime": "Ameaça",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        10,
+        3
+      ],
+      "prioridade": 5,
+      "instante_chamado": 6,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC007",
+      "crime": "Ameaça",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        6,
+        5
+      ],
+      "prioridade": 2,
+      "instante_chamado": 7,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC008",
+      "crime": "Lesão corporal",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        12,
+        5
+      ],
+      "prioridade": 5,
+      "instante_chamado": 8,
+      "status": "pendente",
+      "situacao_em_andamento": "sim"
+    },
+    {
+      "id_ocorrencia": "OC009",
+      "crime": "Lesão corporal",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        4,
+        8
+      ],
+      "prioridade": 3,
+      "instante_chamado": 12,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC010",
+      "crime": "Ameaça",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        13,
+        5
+      ],
+      "prioridade": 6,
+      "instante_chamado": 12,
+      "status": "pendente",
+      "necessidade_socorro_relatada": "sim"
+    },
+    {
+      "id_ocorrencia": "OC011",
+      "crime": "Ameaça",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        6,
+        8
+      ],
+      "prioridade": 5,
+      "instante_chamado": 13,
+      "status": "pendente",
+      "situacao_em_andamento": "sim"
+    },
+    {
+      "id_ocorrencia": "OC012",
+      "crime": "Ameaça",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        14,
+        7
+      ],
+      "prioridade": 4,
+      "instante_chamado": 14,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC013",
+      "crime": "Lesão corporal",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        3,
+        5
+      ],
+      "prioridade": 5,
+      "instante_chamado": 18,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC014",
+      "crime": "Ameaça",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        12,
+        7
+      ],
+      "prioridade": 6,
+      "instante_chamado": 18,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC015",
+      "crime": "Descumprimento de medida protetiva",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        5,
+        3
+      ],
+      "prioridade": 6,
+      "instante_chamado": 19,
+      "status": "pendente",
+      "necessidade_socorro_relatada": "sim"
+    },
+    {
+      "id_ocorrencia": "OC016",
+      "crime": "Lesão corporal",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        10,
+        7
+      ],
+      "prioridade": 3,
+      "instante_chamado": 20,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC017",
+      "crime": "Ameaça",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        3,
+        2
+      ],
+      "prioridade": 5,
+      "instante_chamado": 24,
+      "status": "pendente",
+      "situacao_em_andamento": "sim"
+    },
+    {
+      "id_ocorrencia": "OC018",
+      "crime": "Violência doméstica",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        9,
+        8
+      ],
+      "prioridade": 5,
+      "instante_chamado": 24,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC019",
+      "crime": "Lesão corporal",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        6,
+        2
+      ],
+      "prioridade": 2,
+      "instante_chamado": 25,
+      "status": "pendente"
+    },
+    {
+      "id_ocorrencia": "OC020",
+      "crime": "Ameaça",
+      "violencia_domestica": true,
+      "local": "casa",
+      "posicao": [
+        12,
+        9
+      ],
+      "prioridade": 5,
+      "instante_chamado": 26,
+      "status": "pendente",
+      "situacao_em_andamento": "sim"
+    }
+  ],
+  "referencia_base": {
+    "arquivo": "ocorrencias (1).csv.gz",
+    "registros_lidos": 628377,
+    "campos_utilizados": [
+      "crime",
+      "local"
+    ],
+    "criterio": "Até quatro tipos mais frequentes, com vagas distribuídas conforme a frequência."
+  }
+}

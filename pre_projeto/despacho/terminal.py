@@ -1,10 +1,18 @@
 class Terminal:
-    def __init__(self, equipes):
+    def __init__(self, equipes, *, progresso=None):
         self.equipes = sorted(equipes)
         self.rodada_exibida = None
         self.fila_exibida = None
+        self.progresso = progresso
+        self.chegadas = 0
 
     def registrar(self, rodada, evento, mensagem):
+        if self.progresso is not None:
+            if evento == "CHEGADA":
+                self.chegadas += 1
+            if evento == "CHEGADA" or rodada != self.rodada_exibida:
+                self.progresso(rodada, self.chegadas)
+
         if evento == "FILA":
             if mensagem == self.fila_exibida:
                 return

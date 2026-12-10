@@ -2,6 +2,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from .triagem import sugerir_prioridade
+
 
 MAPA = "Mapa"
 CANAL = "Despacho"
@@ -36,6 +38,11 @@ class Chamado:
     equipe: str | None = None
     despacho: int | None = None
     chegada: int | None = None
+    passos: int | None = None
+    prioridade_informada: int | None = None
+    prioridade_sugerida: int | None = None
+    origem_prioridade: str = "informada"
+    motivo_prioridade: str = "Prioridade cadastrada no cenário"
 
     @property
     def urgente(self):
@@ -68,9 +75,11 @@ def posicao_livre(valores, identificador):
     raise ValueError(f"{identificador}: posição fora da grade ou em uma parede.")
 
 
-def carregar_cenario():
-    arquivo = Path(__file__).with_name("dados_simulados.json")
-    dados = json.loads(arquivo.read_text(encoding="utf-8"))
+def carregar_cenario(arquivo=None, *, usar_triagem=False):
+    if arquivo is None:
+        arquivo = Path(__file__).with_name("dados_simulados.json")
+
+    dados = json.loads(Path(arquivo).read_text(encoding="utf-8"))
     equipes = [
         DadosEquipe(
             item["id_equipe"], item["nome"], item["especialidade"],
@@ -84,14 +93,32 @@ def carregar_cenario():
     chamados = []
     for item in dados["ocorrencias"]:
         id_chamado = item["id_ocorrencia"]
-        prioridade, entrada = item["prioridade"], item["instante_chamado"]
-        if type(prioridade) is not int or not 1 <= prioridade <= 10:
+        entrada = item["instante_chamado"]
+        informada = item.get("prioridade")
+        if informada is not None and (type(informada) is not int or not 1 <= informada <= 10):
             raise ValueError(f"{id_chamado}: prioridade deve ser um inteiro de 1 a 10.")
+
+        sugerida = None
+        origem = "informada"
+        motivo = "Prioridade cadastrada no cenário"
+        if usar_triagem:
+            sugerida, motivo = sugerir_prioridade(item)
+            if sugerida is None:
+                origem = "informada_revisao"
+                motivo += ". Revisar dados de entrada"
+            else:
+                origem = "regra_experimental"
+
+        prioridade = informada if sugerida is None else sugerida
+        if prioridade is None:
+            raise ValueError(f"{id_chamado}: informe uma prioridade de 1 a 10 para executar o cenário.")
         if type(entrada) is not int or entrada < 0 or item["status"] != "pendente":
             raise ValueError(f"{id_chamado}: informe uma rodada inicial válida e status pendente.")
         chamados.append(Chamado(
             id_chamado, item["crime"], item["violencia_domestica"], item["local"],
             posicao_livre(item["posicao"], id_chamado), prioridade, entrada,
+            prioridade_informada=informada, prioridade_sugerida=sugerida,
+            origem_prioridade=origem, motivo_prioridade=motivo,
         ))
 
     if len({chamado.id for chamado in chamados}) != len(chamados):

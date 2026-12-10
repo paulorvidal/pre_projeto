@@ -1,0 +1,21 @@
+﻿cenario;fila;regra_equipe;chamado;prioridade;nivel;equipe;entrada;despacho;chegada;espera;resposta;passos;prioridade_informada;prioridade_sugerida;origem_prioridade;motivo_prioridade
+cenario.json;prioridade;pode_aguardar;OC001;5;Moderada;E2_1;0;0;2;0;2;2;5;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC002;7;Alta;E1_1;0;0;2;0;2;2;5;7;regra_experimental;Situação em andamento relatada no cenário
+cenario.json;prioridade;pode_aguardar;OC003;3;Baixa;E2_1;1;2;5;1;4;3;3;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC004;6;Moderada;E1_1;2;2;4;0;2;2;6;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC005;10;Crítica;E2_1;6;6;8;0;2;2;4;10;regra_experimental;Necessidade de socorro relatada no cenário
+cenario.json;prioridade;pode_aguardar;OC006;5;Moderada;E1_1;6;6;8;0;2;2;5;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC007;2;Baixa;E2_1;7;8;11;1;4;3;2;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC008;7;Alta;E1_1;8;8;12;0;4;4;5;7;regra_experimental;Situação em andamento relatada no cenário
+cenario.json;prioridade;pode_aguardar;OC009;3;Baixa;E2_1;12;12;17;0;5;5;3;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC010;10;Crítica;E1_1;12;12;13;0;1;1;6;10;regra_experimental;Necessidade de socorro relatada no cenário
+cenario.json;prioridade;pode_aguardar;OC011;7;Alta;E1_1;13;13;23;0;10;10;5;7;regra_experimental;Situação em andamento relatada no cenário
+cenario.json;prioridade;pode_aguardar;OC012;4;Moderada;E2_1;14;17;28;3;14;11;4;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC013;5;Moderada;E2_1;18;44;47;26;29;3;5;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC014;6;Moderada;E1_1;18;42;44;24;26;2;6;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC015;10;Crítica;E1_1;19;23;29;4;10;6;6;10;regra_experimental;Necessidade de socorro relatada no cenário
+cenario.json;prioridade;pode_aguardar;OC016;3;Baixa;E1_1;20;48;50;28;30;2;3;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC017;7;Alta;E2_1;24;28;44;4;20;16;5;7;regra_experimental;Situação em andamento relatada no cenário
+cenario.json;prioridade;pode_aguardar;OC018;5;Moderada;E1_1;24;44;48;20;24;4;5;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC019;2;Baixa;E2_1;25;48;54;23;29;6;2;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario.json;prioridade;pode_aguardar;OC020;7;Alta;E1_1;26;29;42;3;16;13;5;7;regra_experimental;Situação em andamento relatada no cenário

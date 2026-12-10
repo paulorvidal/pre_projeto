@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resultados da simulação</title>
+  <style>
+:root {
+    color-scheme: light;
+    --tinta: #142637;
+    --secundaria: #466078;
+    --linha: #d9e3ed;
+    --superficie: #fff;
+    --fundo: #eef3f8;
+    --a: #526879;
+    --b: #1769aa;
+    --foco: #075b9b;
+}
+* { box-sizing: border-box; }
+body {
+    background: var(--fundo); color: var(--tinta); margin: 0;
+    font: 1rem/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+main { max-width: 64rem; margin: auto; padding: 2.5rem 1rem 3rem; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.08; }
+h2 { font-size: 1.45rem; line-height: 1.2; }
+header > p { color: var(--secundaria); margin: .7rem 0 1.6rem; }
+.resumos { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.resumo, .comparacao { background: var(--superficie); border: 1px solid var(--linha); border-radius: .9rem; }
+.resumo { padding: 1.2rem; display: flex; align-items: flex-start; flex-direction: column; }
+.resumo h2 { font-size: 1rem; }
+.resumo .destaque { font-weight: 700; font-size: 1.25rem; margin: .65rem 0 .35rem; }
+.resumo .explicacao { color: var(--secundaria); margin-bottom: .9rem; }
+.resumo a { margin-top: auto; color: var(--foco); font-weight: 600; text-underline-offset: .2em; }
+.termo {
+    cursor: help; position: relative; text-decoration: underline dotted;
+    text-underline-offset: .2em; border-radius: .15rem;
+}
+:focus-visible { outline: 2px solid var(--foco); outline-offset: 4px; }
+.dica {
+    position: absolute; z-index: 2; visibility: hidden; opacity: 0;
+    top: calc(100% + .35rem); left: 0; width: min(15rem, 55vw); padding: .65rem .8rem;
+    color: white; background: var(--tinta); border-radius: .5rem; box-shadow: 0 .3rem 1rem #14263729;
+    font-size: .9rem; font-weight: normal; text-align: left; text-decoration: none;
+}
+.termo:hover > .dica, .termo:focus > .dica { opacity: 1; visibility: visible; }
+.comparacao { margin-top: 1rem; padding: clamp(.7rem, 3vw, 1.4rem); scroll-margin-top: 1rem; }
+.comparacao h2 + p { color: var(--secundaria); margin: .35rem 0 .9rem; }
+.grupo-resultados { margin-top: 1.7rem; }
+.grupo-resultados > h2 + p { color: var(--secundaria); margin: .35rem 0 .8rem; }
+.quadro-tabela { overflow-x: auto; }
+.matriz { min-width: 40rem; table-layout: auto; }
+.matriz th[scope="row"] { font-weight: 600; }
+.matriz .numero { text-align: center; font-variant-numeric: tabular-nums; }
+.matriz th:nth-child(3) .dica { left: auto; right: 0; }
+.base { margin-bottom: 1rem; }
+.base table { margin-bottom: .9rem; }
+.base .legenda { color: var(--secundaria); margin-top: .65rem; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th, td { text-align: left; border-bottom: 1px solid var(--linha); vertical-align: middle; padding: .65rem .5rem; overflow-wrap: anywhere; }
+thead th { background: #f2f6fa; font-size: .9rem; }
+thead th:first-child, thead th:last-child { width: 22%; }
+thead th:last-child .dica { left: auto; right: 0; }
+.matriz thead th { width: auto; }
+tbody th { font-size: .92rem; }
+tbody th small { display: block; color: var(--secundaria); font-weight: normal; }
+tr:last-child > * { border-bottom: none; }
+.serie { display: inline-block; margin-right: .28rem; width: .65rem; height: .65rem; border-radius: .17rem; }
+.serie-a { background: var(--a); }
+.serie-b { background: var(--b); }
+.medida { display: flex; gap: .45rem; align-items: center; }
+.medida strong { min-width: 1.5em; font-variant-numeric: tabular-nums; }
+.trilho { flex: 1; height: .62rem; background: #e7edf4; border-radius: .2rem; }
+.barra { display: block; height: 100%; border-radius: .2rem; }
+.diferenca { font-size: .88rem; }
+.reduziu { color: #155c42; }
+.aumentou { color: #873123; }
+.igual { color: var(--secundaria); }
+.vazio { color: var(--secundaria); text-align: center; }
+.somente-leitor {
+    position: absolute; overflow: hidden; clip-path: inset(50%); width: 1px; height: 1px; white-space: nowrap;
+}
+footer { color: var(--secundaria); font-size: .9rem; margin-top: 1.25rem; }
+@media (max-width: 34rem) {
+    th, td { padding: .45rem .25rem; }
+    tbody th small { font-size: .75rem; }
+    .medida { flex-direction: column; align-items: stretch; gap: .24rem; }
+    .trilho { flex: none; }
+    .diferenca { font-size: .79rem; }
+}
+@media print {
+    :root { --fundo: #fff; }
+    body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    main { padding: 0; }
+    .comparacao, .resumo { break-inside: avoid; }
+    .resumo a, .dica { display: none; }
+    .termo { text-decoration: none; }
+    .matriz { min-width: 0; }
+}
+
+.execucao {
+    --espera: #834bab;
+    --trajeto: #167b94;
+    --chegadas: #176e67;
+    max-width: 74rem;
+}
+.execucao header { margin-bottom: 1.55rem; }
+.execucao header > p { margin-bottom: 0; }
+.leitura { margin: 0 0 1.25rem; color: var(--secundaria); }
+.leitura details { margin-top: .4rem; }
+.leitura summary { cursor: pointer; color: var(--foco); font-weight: 600; }
+.leitura dt { color: var(--tinta); font-weight: 700; }
+.leitura dd { margin: 0 0 .7rem; }
+.leitura dd p + p { margin-top: .3rem; }
+.metricas, .graficos { display: grid; gap: 1rem; }
+.metricas { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 1.25rem; }
+.metrica, .grafico {
+    background: var(--superficie); border: 1px solid var(--linha); border-radius: .9rem;
+}
+.metrica { padding: .95rem 1.05rem; }
+.metrica dt { color: var(--secundaria); font-size: .88rem; }
+.metrica dd { margin: .2rem 0 0; font-weight: 700; font-size: clamp(1.2rem, 3vw, 1.8rem); }
+.metrica dd small { color: var(--secundaria); font-weight: 500; font-size: .85rem; }
+.graficos { grid-template-columns: minmax(0, 2.15fr) minmax(16rem, 1fr); align-items: start; }
+.grafico { padding: clamp(.75rem, 2vw, 1.25rem); }
+.legenda-execucao, .grafico p { color: var(--secundaria); font-size: .88rem; }
+.opcoes-grafico { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; margin: .6rem 0 .8rem; }
+.opcoes-grafico select { font: inherit; color: var(--tinta); background: white; padding: .25rem; border: 1px solid var(--linha); border-radius: .35rem; }
+.espera { background: var(--espera); }
+.trajeto { background: var(--trajeto); }
+.chegadas { background: var(--chegadas); }
+.respostas { margin: 0; padding: 0; list-style: none; }
+.resposta {
+    display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(4rem, 2fr) 2rem;
+    gap: .5rem; align-items: center; padding: .46rem 0; border-top: 1px solid var(--linha);
+}
+.resposta[hidden] { display: none; }
+.chamado-nome { min-width: 0; }
+.chamado-nome > span { display: block; color: var(--secundaria); font-size: .78rem; overflow-wrap: anywhere; }
+.nivel { display: inline-block; margin-left: .3rem; padding: 0 .35rem; border-radius: .3rem; font: 650 .72rem/1.55 system-ui; }
+.nivel-baixa { background: #e7edf4; color: #364e60; }
+.nivel-moderada { background: #e5f2fb; color: #24546d; }
+.nivel-alta { background: #fff0d6; color: #714418; }
+.nivel-critica { background: #fde3df; color: #89322c; }
+.barra-tempo { display: flex; height: .76rem; align-items: stretch; background: #edf1f5; border-radius: .25rem; overflow: hidden; }
+.barra-tempo > span { flex: 0 0 auto; }
+.tempo-total { text-align: right; font-variant-numeric: tabular-nums; }
+.eixo { display: flex; justify-content: space-between; color: var(--secundaria); font-size: .75rem; }
+.histograma {
+    height: 5.5rem; display: flex; gap: .17rem; align-items: end;
+    margin: 1.1rem 0 .15rem; padding: 0; border-bottom: 1px solid var(--linha); list-style: none;
+}
+.intervalo { flex: 1; display: flex; align-items: end; height: 100%; min-width: 0; }
+.intervalo .termo { width: 100%; min-height: .4rem; background: #e2eceb; overflow: visible; }
+.intervalo .termo.chegadas { background: var(--chegadas); }
+.intervalo .termo.chegadas::before {
+    content: attr(data-chegadas); position: absolute; bottom: calc(100% + .12rem); left: 50%;
+    transform: translateX(-50%); color: var(--secundaria); font-size: .7rem; text-decoration: none;
+}
+.intervalo:nth-child(n+5) .dica { left: auto; right: 0; }
+.equipe-grafico { margin-top: 1.25rem; padding-top: .9rem; border-top: 1px solid var(--linha); }
+.equipe-grafico h3 { font-size: 1rem; margin: 0 0 .5rem; }
+.equipe-quantidade { display: grid; grid-template-columns: 2rem 1fr 2rem; align-items: center; gap: .4rem; margin: .42rem 0; font-size: .88rem; }
+@media (max-width: 50rem) { .graficos { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 30rem) {
+    .metricas, .graficos { gap: .5rem; }
+    .metrica { padding: .65rem .5rem; }
+    .metrica dd small { display: block; }
+    .nivel { margin-left: 0; }
+}
+@media print { .opcoes-grafico { display: none; } .resposta { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main class="execucao">
+  <header>
+    <h1>Resultados da simulação</h1>
+    <p>1 execução · 2 equipes · cenário fictício</p>
+  </header>
+  <section class="leitura" aria-label="Como ler o dashboard">
+  <p><strong>Como ler.</strong> Esta execução usa fila por prioridade. O tempo de resposta soma a espera pelo despacho e o trajeto até a chegada.</p>
+  <details id="como-ler-o-projeto">
+    <summary>Como isso se liga à proposta?</summary>
+    <p>Os exemplos vêm da avaliação anterior, no cenário original.</p>
+    <dl>
+      <dt>Qual equipe chega antes?</dt>
+      <dd><p>Cada equipe informa o tempo até ficar livre e o tempo de trajeto. O despachante usa essas propostas para decidir se envia uma equipe agora ou espera.</p><p>Enviar E1, que estava livre, deu 21 rodadas de resposta para OC003. Aguardar E2 deu 17 rodadas.</p></dd>
+      <dt>O que muda quando a fila usa prioridade?</dt>
+      <dd><p>A avaliação roda os mesmos chamados com as mesmas regras de equipe e muda só a fila. Um teste usa ordem de chegada (FIFO) e o outro usa prioridade.</p><p>Ao mudar de FIFO para prioridade, OC004 (crítica) passou de 14 para 8 rodadas. OC003 (baixa) passou de 7 para 17 rodadas.</p></dd>
+    </dl>
+  </details>
+</section>
+  <dl class="metricas">
+    <div class="metrica"><dt>Chamados atendidos</dt><dd>20 <small>de 20</small></dd></div>
+    <div class="metrica"><dt>Tempo médio de resposta</dt><dd>11,8 <small><span class="termo" tabindex="0" aria-describedby="unidade-execucao">rodadas<span class="dica" id="unidade-execucao" role="tooltip">Uma rodada é uma etapa do relógio da simulação.</span></span></small></dd></div>
+    <div class="metrica"><dt>Maior tempo de resposta</dt><dd>30 <small>rodadas</small></dd></div>
+  </dl>
+  <div class="graficos">
+    <section class="grafico" aria-labelledby="resposta-titulo">
+  <h2 id="resposta-titulo">Tempo de resposta por chamado</h2>
+  <p>Do registro à chegada da equipe · em rodadas · maior tempo primeiro</p>
+  <div class="opcoes-grafico legenda-execucao">
+    <span><span class="serie espera" aria-hidden="true"></span><span class="termo" tabindex="0" aria-describedby="espera-info">Espera<span class="dica" id="espera-info" role="tooltip">Do registro do chamado até o despacho de uma equipe.</span></span></span>
+    <span><span class="serie trajeto" aria-hidden="true"></span><span class="termo" tabindex="0" aria-describedby="trajeto-info">Trajeto<span class="dica" id="trajeto-info" role="tooltip">Do despacho até a equipe chegar ao local.</span></span></span>
+    <label>Prioridade <select id="filtro"><option value="">Todas</option><option value="baixa">Baixa</option><option value="moderada">Moderada</option><option value="alta">Alta</option><option value="critica">Crítica</option></select></label>
+    <span id="contagem-visivel" role="status">20 de 20 chamados</span>
+  </div>
+  <ul class="respostas" id="respostas"><li class="resposta" data-nivel="baixa">
+  <div class="chamado-nome"><strong>OC016</strong> <small class="nivel nivel-baixa">Baixa</small><span>Lesão corporal</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 28 e trajeto de 2, em rodadas." title="Espera de 28 e trajeto de 2, em rodadas.">
+    <span class="espera" style="width:93.33%"></span><span class="trajeto" style="width:6.67%"></span>
+  </div>
+  <strong class="tempo-total">30<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="moderada">
+  <div class="chamado-nome"><strong>OC013</strong> <small class="nivel nivel-moderada">Moderada</small><span>Lesão corporal</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 26 e trajeto de 3, em rodadas." title="Espera de 26 e trajeto de 3, em rodadas.">
+    <span class="espera" style="width:86.67%"></span><span class="trajeto" style="width:10.00%"></span>
+  </div>
+  <strong class="tempo-total">29<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="baixa">
+  <div class="chamado-nome"><strong>OC019</strong> <small class="nivel nivel-baixa">Baixa</small><span>Lesão corporal</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 23 e trajeto de 6, em rodadas." title="Espera de 23 e trajeto de 6, em rodadas.">
+    <span class="espera" style="width:76.67%"></span><span class="trajeto" style="width:20.00%"></span>
+  </div>
+  <strong class="tempo-total">29<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="moderada">
+  <div class="chamado-nome"><strong>OC014</strong> <small class="nivel nivel-moderada">Moderada</small><span>Ameaça</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 24 e trajeto de 2, em rodadas." title="Espera de 24 e trajeto de 2, em rodadas.">
+    <span class="espera" style="width:80.00%"></span><span class="trajeto" style="width:6.67%"></span>
+  </div>
+  <strong class="tempo-total">26<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="moderada">
+  <div class="chamado-nome"><strong>OC018</strong> <small class="nivel nivel-moderada">Moderada</small><span>Violência doméstica</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 20 e trajeto de 4, em rodadas." title="Espera de 20 e trajeto de 4, em rodadas.">
+    <span class="espera" style="width:66.67%"></span><span class="trajeto" style="width:13.33%"></span>
+  </div>
+  <strong class="tempo-total">24<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="alta">
+  <div class="chamado-nome"><strong>OC017</strong> <small class="nivel nivel-alta">Alta</small><span>Ameaça</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 4 e trajeto de 16, em rodadas." title="Espera de 4 e trajeto de 16, em rodadas.">
+    <span class="espera" style="width:13.33%"></span><span class="trajeto" style="width:53.33%"></span>
+  </div>
+  <strong class="tempo-total">20<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="alta">
+  <div class="chamado-nome"><strong>OC020</strong> <small class="nivel nivel-alta">Alta</small><span>Ameaça</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 3 e trajeto de 13, em rodadas." title="Espera de 3 e trajeto de 13, em rodadas.">
+    <span class="espera" style="width:10.00%"></span><span class="trajeto" style="width:43.33%"></span>
+  </div>
+  <strong class="tempo-total">16<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="moderada">
+  <div class="chamado-nome"><strong>OC012</strong> <small class="nivel nivel-moderada">Moderada</small><span>Ameaça</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 3 e trajeto de 11, em rodadas." title="Espera de 3 e trajeto de 11, em rodadas.">
+    <span class="espera" style="width:10.00%"></span><span class="trajeto" style="width:36.67%"></span>
+  </div>
+  <strong class="tempo-total">14<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="alta">
+  <div class="chamado-nome"><strong>OC011</strong> <small class="nivel nivel-alta">Alta</small><span>Ameaça</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 0 e trajeto de 10, em rodadas." title="Espera de 0 e trajeto de 10, em rodadas.">
+    <span class="espera" style="width:0.00%"></span><span class="trajeto" style="width:33.33%"></span>
+  </div>
+  <strong class="tempo-total">10<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="critica">
+  <div class="chamado-nome"><strong>OC015</strong> <small class="nivel nivel-critica">Crítica</small><span>Descumprimento de medida protetiva</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 4 e trajeto de 6, em rodadas." title="Espera de 4 e trajeto de 6, em rodadas.">
+    <span class="espera" style="width:13.33%"></span><span class="trajeto" style="width:20.00%"></span>
+  </div>
+  <strong class="tempo-total">10<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="baixa">
+  <div class="chamado-nome"><strong>OC009</strong> <small class="nivel nivel-baixa">Baixa</small><span>Lesão corporal</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 0 e trajeto de 5, em rodadas." title="Espera de 0 e trajeto de 5, em rodadas.">
+    <span class="espera" style="width:0.00%"></span><span class="trajeto" style="width:16.67%"></span>
+  </div>
+  <strong class="tempo-total">5<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="baixa">
+  <div class="chamado-nome"><strong>OC003</strong> <small class="nivel nivel-baixa">Baixa</small><span>Lesão corporal</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 1 e trajeto de 3, em rodadas." title="Espera de 1 e trajeto de 3, em rodadas.">
+    <span class="espera" style="width:3.33%"></span><span class="trajeto" style="width:10.00%"></span>
+  </div>
+  <strong class="tempo-total">4<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="baixa">
+  <div class="chamado-nome"><strong>OC007</strong> <small class="nivel nivel-baixa">Baixa</small><span>Ameaça</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 1 e trajeto de 3, em rodadas." title="Espera de 1 e trajeto de 3, em rodadas.">
+    <span class="espera" style="width:3.33%"></span><span class="trajeto" style="width:10.00%"></span>
+  </div>
+  <strong class="tempo-total">4<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="alta">
+  <div class="chamado-nome"><strong>OC008</strong> <small class="nivel nivel-alta">Alta</small><span>Lesão corporal</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 0 e trajeto de 4, em rodadas." title="Espera de 0 e trajeto de 4, em rodadas.">
+    <span class="espera" style="width:0.00%"></span><span class="trajeto" style="width:13.33%"></span>
+  </div>
+  <strong class="tempo-total">4<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="moderada">
+  <div class="chamado-nome"><strong>OC001</strong> <small class="nivel nivel-moderada">Moderada</small><span>Ameaça</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 0 e trajeto de 2, em rodadas." title="Espera de 0 e trajeto de 2, em rodadas.">
+    <span class="espera" style="width:0.00%"></span><span class="trajeto" style="width:6.67%"></span>
+  </div>
+  <strong class="tempo-total">2<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="alta">
+  <div class="chamado-nome"><strong>OC002</strong> <small class="nivel nivel-alta">Alta</small><span>Ameaça</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 0 e trajeto de 2, em rodadas." title="Espera de 0 e trajeto de 2, em rodadas.">
+    <span class="espera" style="width:0.00%"></span><span class="trajeto" style="width:6.67%"></span>
+  </div>
+  <strong class="tempo-total">2<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="moderada">
+  <div class="chamado-nome"><strong>OC004</strong> <small class="nivel nivel-moderada">Moderada</small><span>Descumprimento de medida protetiva</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 0 e trajeto de 2, em rodadas." title="Espera de 0 e trajeto de 2, em rodadas.">
+    <span class="espera" style="width:0.00%"></span><span class="trajeto" style="width:6.67%"></span>
+  </div>
+  <strong class="tempo-total">2<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="critica">
+  <div class="chamado-nome"><strong>OC005</strong> <small class="nivel nivel-critica">Crítica</small><span>Violência doméstica</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 0 e trajeto de 2, em rodadas." title="Espera de 0 e trajeto de 2, em rodadas.">
+    <span class="espera" style="width:0.00%"></span><span class="trajeto" style="width:6.67%"></span>
+  </div>
+  <strong class="tempo-total">2<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="moderada">
+  <div class="chamado-nome"><strong>OC006</strong> <small class="nivel nivel-moderada">Moderada</small><span>Ameaça</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 0 e trajeto de 2, em rodadas." title="Espera de 0 e trajeto de 2, em rodadas.">
+    <span class="espera" style="width:0.00%"></span><span class="trajeto" style="width:6.67%"></span>
+  </div>
+  <strong class="tempo-total">2<span class="somente-leitor"> rodadas no total</span></strong>
+</li>
+<li class="resposta" data-nivel="critica">
+  <div class="chamado-nome"><strong>OC010</strong> <small class="nivel nivel-critica">Crítica</small><span>Ameaça</span></div>
+  <div class="barra-tempo" role="img" aria-label="Espera de 0 e trajeto de 1, em rodadas." title="Espera de 0 e trajeto de 1, em rodadas.">
+    <span class="espera" style="width:0.00%"></span><span class="trajeto" style="width:3.33%"></span>
+  </div>
+  <strong class="tempo-total">1<span class="somente-leitor"> rodadas no total</span></strong>
+</li></ul>
+</section>
+    <section class="grafico" aria-labelledby="chegadas-titulo">
+  <h2 id="chegadas-titulo">Chegadas ao longo da simulação</h2>
+  <p>Cada barra agrupa chegadas em um intervalo de rodadas.</p>
+  <ul class="histograma" aria-label="Chegadas ao longo da simulação"><li class="intervalo">
+  <span class="termo chegadas" style="height:100.00%" data-chegadas="3"
+        tabindex="0" aria-label="Rodadas 0 a 4 · 3 chegadas" aria-describedby="intervalo-0">
+    <span class="dica" id="intervalo-0" role="tooltip">Rodadas 0 a 4 · 3 chegadas</span>
+  </span>
+</li>
+<li class="intervalo">
+  <span class="termo chegadas" style="height:100.00%" data-chegadas="3"
+        tabindex="0" aria-label="Rodadas 5 a 9 · 3 chegadas" aria-describedby="intervalo-1">
+    <span class="dica" id="intervalo-1" role="tooltip">Rodadas 5 a 9 · 3 chegadas</span>
+  </span>
+</li>
+<li class="intervalo">
+  <span class="termo chegadas" style="height:100.00%" data-chegadas="3"
+        tabindex="0" aria-label="Rodadas 10 a 14 · 3 chegadas" aria-describedby="intervalo-2">
+    <span class="dica" id="intervalo-2" role="tooltip">Rodadas 10 a 14 · 3 chegadas</span>
+  </span>
+</li>
+<li class="intervalo">
+  <span class="termo chegadas" style="height:33.33%" data-chegadas="1"
+        tabindex="0" aria-label="Rodadas 15 a 19 · 1 chegada" aria-describedby="intervalo-3">
+    <span class="dica" id="intervalo-3" role="tooltip">Rodadas 15 a 19 · 1 chegada</span>
+  </span>
+</li>
+<li class="intervalo">
+  <span class="termo chegadas" style="height:33.33%" data-chegadas="1"
+        tabindex="0" aria-label="Rodadas 20 a 24 · 1 chegada" aria-describedby="intervalo-4">
+    <span class="dica" id="intervalo-4" role="tooltip">Rodadas 20 a 24 · 1 chegada</span>
+  </span>
+</li>
+<li class="intervalo">
+  <span class="termo chegadas" style="height:66.67%" data-chegadas="2"
+        tabindex="0" aria-label="Rodadas 25 a 29 · 2 chegadas" aria-describedby="intervalo-5">
+    <span class="dica" id="intervalo-5" role="tooltip">Rodadas 25 a 29 · 2 chegadas</span>
+  </span>
+</li>
+<li class="intervalo">
+  <span class="termo " style="height:0.00%" data-chegadas="0"
+        tabindex="0" aria-label="Rodadas 30 a 34 · 0 chegadas" aria-describedby="intervalo-6">
+    <span class="dica" id="intervalo-6" role="tooltip">Rodadas 30 a 34 · 0 chegadas</span>
+  </span>
+</li>
+<li class="intervalo">
+  <span class="termo " style="height:0.00%" data-chegadas="0"
+        tabindex="0" aria-label="Rodadas 35 a 39 · 0 chegadas" aria-describedby="intervalo-7">
+    <span class="dica" id="intervalo-7" role="tooltip">Rodadas 35 a 39 · 0 chegadas</span>
+  </span>
+</li>
+<li class="intervalo">
+  <span class="termo chegadas" style="height:100.00%" data-chegadas="3"
+        tabindex="0" aria-label="Rodadas 40 a 44 · 3 chegadas" aria-describedby="intervalo-8">
+    <span class="dica" id="intervalo-8" role="tooltip">Rodadas 40 a 44 · 3 chegadas</span>
+  </span>
+</li>
+<li class="intervalo">
+  <span class="termo chegadas" style="height:66.67%" data-chegadas="2"
+        tabindex="0" aria-label="Rodadas 45 a 49 · 2 chegadas" aria-describedby="intervalo-9">
+    <span class="dica" id="intervalo-9" role="tooltip">Rodadas 45 a 49 · 2 chegadas</span>
+  </span>
+</li>
+<li class="intervalo">
+  <span class="termo chegadas" style="height:66.67%" data-chegadas="2"
+        tabindex="0" aria-label="Rodadas 50 a 54 · 2 chegadas" aria-describedby="intervalo-10">
+    <span class="dica" id="intervalo-10" role="tooltip">Rodadas 50 a 54 · 2 chegadas</span>
+  </span>
+</li></ul>
+<div class="eixo"><span>Rodada 0</span><span>Rodada 54</span></div>
+  <div class="equipe-grafico"><h3>Chegadas por equipe</h3><div class="equipe-quantidade">
+  <span><span class="termo" tabindex="0" aria-describedby="equipe-0">E1<span class="dica" id="equipe-0" role="tooltip">Patrulha Leste</span></span></span>
+  <span class="trilho" aria-hidden="true"><span class="barra chegadas" style="width:55.00%"></span></span>
+  <strong>11<span class="somente-leitor"> chamados</span></strong>
+</div>
+<div class="equipe-quantidade">
+  <span><span class="termo" tabindex="0" aria-describedby="equipe-1">E2<span class="dica" id="equipe-1" role="tooltip">Patrulha Oeste</span></span></span>
+  <span class="trilho" aria-hidden="true"><span class="barra chegadas" style="width:45.00%"></span></span>
+  <strong>9<span class="somente-leitor"> chamados</span></strong>
+</div></div>
+</section>
+  </div>
+  <footer>Os tipos de ocorrência e os locais usam categorias de 628.377 registros de ocorrencias (1).csv.gz. Posições no mapa, rodadas de entrada e sinais de triagem são simulados.</footer>
+</main>
+<script>
+const filtro = document.getElementById("filtro");
+filtro?.addEventListener("change", () => {
+  const linhas = Array.from(document.querySelectorAll(".resposta"));
+  let visiveis = 0;
+  for (const linha of linhas) {
+    linha.hidden = Boolean(filtro.value) && linha.dataset.nivel !== filtro.value;
+    if (!linha.hidden) visiveis++;
+  }
+  document.getElementById("contagem-visivel").textContent = `${visiveis} de ${linhas.length} chamados`;
+});
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 from collections import deque
 from dataclasses import dataclass
 
-from maspy import Admin, Agent, Any, Belief, Goal, achieve, gain, pl
+from maspy import Admin, Agent, Any, Belief, Goal, achieve, atomic, gain, pl
 
 from ..cenario import CANAL
 
@@ -18,11 +18,12 @@ class Proposta:
 
 
 class Despachante(Agent):
-    def __init__(self, chamados, equipes, fifo, terminal, historico=None):
+    def __init__(self, chamados, equipes, fifo, terminal, historico=None, *, somente_livres=False):
         super().__init__("Despachante", goals=Goal("rodada", 0), max_intentions=1)
         self.chamados = {chamado.id: chamado for chamado in chamados}
         self.equipes = sorted(equipes)
         self.fifo = fifo
+        self.somente_livres = somente_livres
         self.rodada = 0
         self.consulta = None
         self.propostas = {}
@@ -38,7 +39,7 @@ class Despachante(Agent):
         if self.historico is not None:
             self.historico.registrar_decisao(texto)
 
-    @pl(gain, Goal("rodada", Any))
+    @pl(gain, Goal("rodada", Any), plan_type=atomic)
     def abrir_rodada(self, _origem, rodada):
         self.rodada = rodada
 
@@ -49,7 +50,8 @@ class Despachante(Agent):
                     "ENTRADA",
                     f"Recepção registrou {chamado.id} em {chamado.destino}: "
                     f"{chamado.crime} em {chamado.local} ({contexto}). "
-                    f"Prioridade {chamado.prioridade}/10 ({chamado.nivel}).",
+                    f"Prioridade {chamado.prioridade}/10 ({chamado.nivel}). "
+                    f"Origem: {chamado.origem_prioridade}. {chamado.motivo_prioridade}",
                 )
 
         self.despachar()
@@ -93,7 +95,7 @@ class Despachante(Agent):
             )
         self.encerrar_rodada(fila)
 
-    @pl(gain, Belief("proposta", (Any, Any, Any, Any)))
+    @pl(gain, Belief("proposta", (Any, Any, Any, Any)), plan_type=atomic)
     def receber_proposta(self, equipe, dados):
         id_chamado, rodada, espera, passos = dados
         chamado = self.consulta
@@ -126,12 +128,14 @@ class Despachante(Agent):
         if livre is None:
             self.aguardar_liberacao(chamado, mais_rapida)
             return
-        if mais_rapida.espera and not chamado.urgente:
+        if mais_rapida.espera and not chamado.urgente and not self.somente_livres:
             self.aguardar_liberacao(chamado, mais_rapida, livre)
             return
 
         if chamado.urgente:
             motivo = "prioridade alta ou crítica. Sai a equipe livre com menor rota."
+        elif self.somente_livres:
+            motivo = "menor rota entre as equipes livres."
         else:
             motivo = "menor tempo previsto até a chegada entre as propostas."
         self.registrar(
@@ -155,7 +159,7 @@ class Despachante(Agent):
         self.consulta = None
         self.encerrar_rodada(self.fila_pendente())
 
-    @pl(gain, Belief("confirmacao_despacho", (Any, Any, Any)))
+    @pl(gain, Belief("confirmacao_despacho", (Any, Any, Any)), plan_type=atomic)
     def receber_confirmacao(self, equipe, dados):
         id_chamado, rodada, passos = dados
         chamado = self.consulta
@@ -167,6 +171,7 @@ class Despachante(Agent):
             self.encerrar_com_erro(f"{equipe} recusou o despacho de {id_chamado}.")
             return
 
+        chamado.passos = passos
         self.registrar("CONFIRMA", f"{equipe} confirmou {id_chamado} com uma rota de {passos} passos.")
         self.consulta = None
         if passos == 0:
@@ -195,7 +200,7 @@ class Despachante(Agent):
         pedido = Goal("avancar", (chamado.id, self.rodada))
         self.send(chamado.equipe, achieve, pedido, CANAL)
 
-    @pl(gain, Belief("passo_concluido", (Any, Any, Any, Any, Any)))
+    @pl(gain, Belief("passo_concluido", (Any, Any, Any, Any, Any)), plan_type=atomic)
     def receber_passo(self, equipe, dados):
         id_chamado, _rodada, origem, destino, restantes = dados
         self.registrar(

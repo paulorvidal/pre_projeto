@@ -1,0 +1,5 @@
+﻿cenario;fila;regra_equipe;chamado;prioridade;nivel;equipe;entrada;despacho;chegada;espera;resposta;passos;prioridade_informada;prioridade_sugerida;origem_prioridade;motivo_prioridade
+cenario_com_base.json;prioridade;pode_aguardar;OC001;5;Moderada;E2_1;0;0;4;0;4;4;5;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario_com_base.json;prioridade;pode_aguardar;OC002;5;Moderada;E1_1;0;5;18;5;18;13;5;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada
+cenario_com_base.json;prioridade;pode_aguardar;OC003;7;Alta;E1_1;0;0;5;0;5;5;3;7;regra_experimental;Situação em andamento relatada no cenário
+cenario_com_base.json;prioridade;pode_aguardar;OC004;10;Crítica;E2_1;1;4;9;3;8;5;10;;informada_revisao;Nenhuma condição das regras experimentais foi acionada. Revisar dados de entrada

@@ -1,0 +1,5 @@
+﻿cenario;fila;regra_equipe;chamado;prioridade;nivel;equipe;entrada;despacho;chegada;espera;resposta;passos;prioridade_informada;prioridade_sugerida;origem_prioridade;motivo_prioridade
+dados_simulados.json;prioridade;somente_livres;OC001;5;Moderada;E2_1;0;0;4;0;4;4;5;;informada;Prioridade cadastrada no cenário
+dados_simulados.json;prioridade;somente_livres;OC002;5;Moderada;E1_1;0;0;8;0;8;8;5;;informada;Prioridade cadastrada no cenário
+dados_simulados.json;prioridade;somente_livres;OC003;3;Baixa;E1_1;0;8;21;8;21;13;3;;informada;Prioridade cadastrada no cenário
+dados_simulados.json;prioridade;somente_livres;OC004;10;Crítica;E2_1;1;4;9;3;8;5;10;;informada;Prioridade cadastrada no cenário
