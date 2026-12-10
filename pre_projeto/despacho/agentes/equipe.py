@@ -1,6 +1,6 @@
 from collections import deque
 
-from maspy import Agent, Any, Belief, Goal, gain, pl, tell
+from maspy import Agent, Any, Belief, Goal, atomic, gain, pl, tell
 
 from ..ambiente import calcular_rota
 from ..cenario import CANAL, MAPA
@@ -13,7 +13,7 @@ class Equipe(Agent):
         self.rota = deque()
         self.rota_proposta = None
 
-    @pl(gain, Goal("calcular_rota", (Any, Any, Any)))
+    @pl(gain, Goal("calcular_rota", (Any, Any, Any)), plan_type=atomic)
     def propor(self, origem_mensagem, pedido):
         id_chamado, destino, rodada = pedido
         self.perceive(MAPA)
@@ -31,7 +31,7 @@ class Equipe(Agent):
         proposta = Belief("proposta", (id_chamado, rodada, espera, passos))
         self.send(origem_mensagem, tell, proposta, CANAL)
 
-    @pl(gain, Goal("assumir", (Any, Any)))
+    @pl(gain, Goal("assumir", (Any, Any)), plan_type=atomic)
     def assumir(self, origem_mensagem, pedido):
         id_chamado, rodada = pedido
         passos = -1
@@ -45,7 +45,7 @@ class Equipe(Agent):
         confirmacao = Belief("confirmacao_despacho", (id_chamado, rodada, passos))
         self.send(origem_mensagem, tell, confirmacao, CANAL)
 
-    @pl(gain, Goal("avancar", (Any, Any)))
+    @pl(gain, Goal("avancar", (Any, Any)), plan_type=atomic)
     def avancar(self, origem_mensagem, pedido):
         id_chamado, rodada = pedido
         destino = self.rota.popleft()

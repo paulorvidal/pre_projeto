@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard de despacho</title>
+  <style>
+:root {
+    color-scheme: light;
+    --tinta: #142637;
+    --secundaria: #466078;
+    --linha: #d9e3ed;
+    --superficie: #fff;
+    --fundo: #eef3f8;
+    --a: #526879;
+    --b: #1769aa;
+    --foco: #075b9b;
+}
+* { box-sizing: border-box; }
+body {
+    background: var(--fundo); color: var(--tinta); margin: 0;
+    font: 1rem/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+main { max-width: 64rem; margin: auto; padding: 2.5rem 1rem 3rem; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.08; }
+h2 { font-size: 1.45rem; line-height: 1.2; }
+header > p { color: var(--secundaria); margin: .7rem 0 1.6rem; }
+.resumos { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.resumo, .comparacao { background: var(--superficie); border: 1px solid var(--linha); border-radius: .9rem; }
+.resumo { padding: 1.2rem; display: flex; align-items: flex-start; flex-direction: column; }
+.resumo h2 { font-size: 1rem; }
+.resumo .destaque { font-weight: 700; font-size: 1.25rem; margin: .65rem 0 .35rem; }
+.resumo .explicacao { color: var(--secundaria); margin-bottom: .9rem; }
+.resumo a { margin-top: auto; color: var(--foco); font-weight: 600; text-underline-offset: .2em; }
+.termo {
+    cursor: help; position: relative; text-decoration: underline dotted;
+    text-underline-offset: .2em; border-radius: .15rem;
+}
+:focus-visible { outline: 2px solid var(--foco); outline-offset: 4px; }
+.dica {
+    position: absolute; z-index: 2; visibility: hidden; opacity: 0;
+    top: calc(100% + .35rem); left: 0; width: min(15rem, 55vw); padding: .65rem .8rem;
+    color: white; background: var(--tinta); border-radius: .5rem; box-shadow: 0 .3rem 1rem #14263729;
+    font-size: .9rem; font-weight: normal; text-align: left; text-decoration: none;
+}
+.termo:hover > .dica, .termo:focus > .dica { opacity: 1; visibility: visible; }
+.comparacao { margin-top: 1rem; padding: clamp(.7rem, 3vw, 1.4rem); scroll-margin-top: 1rem; }
+.comparacao h2 + p { color: var(--secundaria); margin: .35rem 0 .9rem; }
+.grupo-resultados { margin-top: 1.7rem; }
+.grupo-resultados > h2 + p { color: var(--secundaria); margin: .35rem 0 .8rem; }
+.quadro-tabela { overflow-x: auto; }
+.matriz { min-width: 40rem; table-layout: auto; }
+.matriz th[scope="row"] { font-weight: 600; }
+.matriz .numero { text-align: center; font-variant-numeric: tabular-nums; }
+.matriz th:nth-child(3) .dica { left: auto; right: 0; }
+.base { margin-bottom: 1rem; }
+.base table { margin-bottom: .9rem; }
+.base .legenda { color: var(--secundaria); margin-top: .65rem; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th, td { text-align: left; border-bottom: 1px solid var(--linha); vertical-align: middle; padding: .65rem .5rem; overflow-wrap: anywhere; }
+thead th { background: #f2f6fa; font-size: .9rem; }
+thead th:first-child, thead th:last-child { width: 22%; }
+thead th:last-child .dica { left: auto; right: 0; }
+.matriz thead th { width: auto; }
+tbody th { font-size: .92rem; }
+tbody th small { display: block; color: var(--secundaria); font-weight: normal; }
+tr:last-child > * { border-bottom: none; }
+.serie { display: inline-block; margin-right: .28rem; width: .65rem; height: .65rem; border-radius: .17rem; }
+.serie-a { background: var(--a); }
+.serie-b { background: var(--b); }
+.medida { display: flex; gap: .45rem; align-items: center; }
+.medida strong { min-width: 1.5em; font-variant-numeric: tabular-nums; }
+.trilho { flex: 1; height: .62rem; background: #e7edf4; border-radius: .2rem; }
+.barra { display: block; height: 100%; border-radius: .2rem; }
+.diferenca { font-size: .88rem; }
+.reduziu { color: #155c42; }
+.aumentou { color: #873123; }
+.igual { color: var(--secundaria); }
+.vazio { color: var(--secundaria); text-align: center; }
+.somente-leitor {
+    position: absolute; overflow: hidden; clip-path: inset(50%); width: 1px; height: 1px; white-space: nowrap;
+}
+footer { color: var(--secundaria); font-size: .9rem; margin-top: 1.25rem; }
+@media (max-width: 34rem) {
+    th, td { padding: .45rem .25rem; }
+    tbody th small { font-size: .75rem; }
+    .medida { flex-direction: column; align-items: stretch; gap: .24rem; }
+    .trilho { flex: none; }
+    .diferenca { font-size: .79rem; }
+}
+@media print {
+    :root { --fundo: #fff; }
+    body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    main { padding: 0; }
+    .comparacao, .resumo { break-inside: avoid; }
+    .resumo a, .dica { display: none; }
+    .termo { text-decoration: none; }
+    .matriz { min-width: 0; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Dashboard de despacho</h1>
+    <p>O simulador testa como a ordem da fila e a escolha da equipe afetam o tempo de resposta. A medida vai do registro do chamado à chegada da equipe e é expressa em <span class="termo" tabindex="0" aria-describedby="unidade">rodadas<span class="dica" id="unidade" role="tooltip">Uma rodada é uma etapa do relógio da simulação.</span></span>.</p>
+  </header>
+  <section class="comparacao" id="avaliacao" aria-labelledby="titulo-avaliacao">
+  <h2 id="titulo-avaliacao">Avaliação do despacho · 8 execuções</h2>
+  <p>Em cada cenário foram testadas duas ordens de fila e duas regras de escolha da equipe. Cada linha é uma execução completa. Os valores mostram o tempo de resposta por chamado, em rodadas.</p>
+  <div class="quadro-tabela" role="region" aria-label="Tempos de resposta de cada execução" tabindex="0">
+    <table class="matriz" aria-labelledby="titulo-avaliacao">
+      <thead><tr><th scope="col">Cenário</th><th scope="col"><span class="termo" tabindex="0" aria-describedby="matriz-fila">Fila<span class="dica" id="matriz-fila" role="tooltip">Ordem em que os chamados pendentes são considerados pelo despachante.</span></span></th><th scope="col"><span class="termo" tabindex="0" aria-describedby="matriz-equipe">Equipe<span class="dica" id="matriz-equipe" role="tooltip">O despachante pode aguardar uma equipe ocupada com melhor previsão de chegada, conforme a urgência do chamado.</span></span></th><th scope="col" class="numero">OC001</th><th scope="col" class="numero">OC002</th><th scope="col" class="numero">OC003</th><th scope="col" class="numero">OC004</th></tr></thead>
+      <tbody><tr><th scope="row">Original</th><td>Ordem de chegada</td><td>Somente livres</td><td class="numero">4</td><td class="numero">8</td><td class="numero">7</td><td class="numero">14</td></tr>
+<tr><th scope="row">Original</th><td>Ordem de chegada</td><td>Pode aguardar</td><td class="numero">4</td><td class="numero">8</td><td class="numero">7</td><td class="numero">14</td></tr>
+<tr><th scope="row">Original</th><td>Por prioridade</td><td>Somente livres</td><td class="numero">4</td><td class="numero">8</td><td class="numero">21</td><td class="numero">8</td></tr>
+<tr><th scope="row">Original</th><td>Por prioridade</td><td>Pode aguardar</td><td class="numero">4</td><td class="numero">8</td><td class="numero">17</td><td class="numero">8</td></tr>
+<tr><th scope="row">Chegadas simultâneas</th><td>Ordem de chegada</td><td>Somente livres</td><td class="numero">4</td><td class="numero">8</td><td class="numero">7</td><td class="numero">15</td></tr>
+<tr><th scope="row">Chegadas simultâneas</th><td>Ordem de chegada</td><td>Pode aguardar</td><td class="numero">4</td><td class="numero">8</td><td class="numero">7</td><td class="numero">15</td></tr>
+<tr><th scope="row">Chegadas simultâneas</th><td>Por prioridade</td><td>Somente livres</td><td class="numero">4</td><td class="numero">12</td><td class="numero">7</td><td class="numero">3</td></tr>
+<tr><th scope="row">Chegadas simultâneas</th><td>Por prioridade</td><td>Pode aguardar</td><td class="numero">4</td><td class="numero">12</td><td class="numero">7</td><td class="numero">3</td></tr></tbody>
+    </table>
+  </div>
+</section>
+  <section class="comparacao base" aria-labelledby="titulo-base">
+  <h2 id="titulo-base">Como a base de ocorrências entra no trabalho</h2>
+  <p>Foram lidos <strong>628.377 registros</strong> em ocorrencias (1).csv.gz. Os campos <code>crime</code> e <code>local</code> fornecem as categorias do cenário baseado no CSV.</p>
+  <table aria-labelledby="titulo-base">
+    <thead><tr><th scope="col">Tipo</th><th scope="col">Registros</th><th scope="col">Local mais comum no tipo</th></tr></thead>
+    <tbody><tr><th scope="row">Ameaça</th><td>316.934</td><td>casa</td></tr>
+<tr><th scope="row">Lesão corporal</th><td>163.395</td><td>casa</td></tr>
+<tr><th scope="row">Descumprimento de medida protetiva</th><td>57.032</td><td>casa</td></tr>
+<tr><th scope="row">Violência doméstica</th><td>23.832</td><td>casa</td></tr></tbody>
+  </table>
+  <p class="legenda">A análise do arquivo permite usar categorias observadas de tipo e local em um cenário fictício separado. Como a prioridade atribuída e os tempos de despacho e chegada estão ausentes do CSV, a prioridade inicial vem do cadastro fictício ou da regra de triagem. O simulador calcula os tempos.</p>
+</section>
+  <div class="resumos"><article class="resumo">
+  <h2>Quem vai primeiro?</h2>
+  <p class="destaque">OC004 · prioridade crítica</p>
+  <p class="explicacao">A equipe chegou em 15 rodadas por ordem de chegada e em 3 por prioridade.</p>
+  <a href="#comparacao-1">Ver tempos por chamado<span class="somente-leitor"> de Quem vai primeiro?</span></a>
+</article>
+<article class="resumo">
+  <h2>Qual equipe vai?</h2>
+  <p class="destaque">OC003 · a chegada passou de 21 para 17 rodadas</p>
+  <p class="explicacao">Somente livres: 8 rodadas de espera e 13 de trajeto. Pode aguardar: 9 de espera e 8 de trajeto.</p>
+  <a href="#comparacao-2">Ver tempos por chamado<span class="somente-leitor"> de Qual equipe vai?</span></a>
+</article>
+<article class="resumo">
+  <h2>Como a prioridade muda?</h2>
+  <p class="destaque">OC003 · prioridade 3 → 7</p>
+  <p class="explicacao">Situação em andamento relatada no cenário. A chegada passou de 17 para 5 rodadas.</p>
+  <a href="#comparacao-3">Ver tempos por chamado<span class="somente-leitor"> de Como a prioridade muda?</span></a>
+</article></div>
+  <section class="comparacao" id="comparacao-1" aria-labelledby="titulo-1">
+  <h2 id="titulo-1">Quem vai primeiro?</h2>
+  <p>Chegadas simultâneas</p>
+  <table aria-labelledby="titulo-1">
+  <thead><tr>
+    <th scope="col"><span class="termo" tabindex="0" aria-describedby="chamado-1">Chamado<span class="dica" id="chamado-1" role="tooltip">Identificador de uma ocorrência fictícia no mapa.</span></span></th>
+    <th scope="col"><span class="serie serie-a" aria-hidden="true"></span>Em ordem de chegada</th>
+    <th scope="col"><span class="serie serie-b" aria-hidden="true"></span>Por prioridade</th>
+    <th scope="col"><span class="termo" tabindex="0" aria-describedby="diferenca-1">Diferença<span class="dica" id="diferenca-1" role="tooltip">Quanto o tempo da segunda condição mudou em relação à primeira.</span></span></th>
+  </tr></thead>
+  <tbody><tr>
+    <th scope="row">OC001<small>Ameaça</small></th>
+    <td><div class="medida"><strong>4<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:26.67%"></span></span></div></td>
+    <td><div class="medida"><strong>4<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:26.67%"></span></span></div></td>
+    <td class="diferenca igual">Sem mudança</td>
+  </tr>
+<tr>
+    <th scope="row">OC002<small>Violência psicológica</small></th>
+    <td><div class="medida"><strong>8<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:53.33%"></span></span></div></td>
+    <td><div class="medida"><strong>12<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:80.00%"></span></span></div></td>
+    <td class="diferenca aumentou">4 rodadas a mais</td>
+  </tr>
+<tr>
+    <th scope="row">OC003<small>Dano patrimonial</small></th>
+    <td><div class="medida"><strong>7<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:46.67%"></span></span></div></td>
+    <td><div class="medida"><strong>7<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:46.67%"></span></span></div></td>
+    <td class="diferenca igual">Sem mudança</td>
+  </tr>
+<tr>
+    <th scope="row">OC004<small>Agressão física</small></th>
+    <td><div class="medida"><strong>15<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:100.00%"></span></span></div></td>
+    <td><div class="medida"><strong>3<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:20.00%"></span></span></div></td>
+    <td class="diferenca reduziu">12 rodadas a menos</td>
+  </tr></tbody>
+</table>
+</section>
+<section class="comparacao" id="comparacao-2" aria-labelledby="titulo-2">
+  <h2 id="titulo-2">Qual equipe vai?</h2>
+  <p>Cenário original</p>
+  <table aria-labelledby="titulo-2">
+  <thead><tr>
+    <th scope="col"><span class="termo" tabindex="0" aria-describedby="chamado-2">Chamado<span class="dica" id="chamado-2" role="tooltip">Identificador de uma ocorrência fictícia no mapa.</span></span></th>
+    <th scope="col"><span class="serie serie-a" aria-hidden="true"></span>Somente livres</th>
+    <th scope="col"><span class="serie serie-b" aria-hidden="true"></span>Pode aguardar</th>
+    <th scope="col"><span class="termo" tabindex="0" aria-describedby="diferenca-2">Diferença<span class="dica" id="diferenca-2" role="tooltip">Quanto o tempo da segunda condição mudou em relação à primeira.</span></span></th>
+  </tr></thead>
+  <tbody><tr>
+    <th scope="row">OC001<small>Ameaça</small></th>
+    <td><div class="medida"><strong>4<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:19.05%"></span></span></div></td>
+    <td><div class="medida"><strong>4<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:19.05%"></span></span></div></td>
+    <td class="diferenca igual">Sem mudança</td>
+  </tr>
+<tr>
+    <th scope="row">OC002<small>Violência psicológica</small></th>
+    <td><div class="medida"><strong>8<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:38.10%"></span></span></div></td>
+    <td><div class="medida"><strong>8<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:38.10%"></span></span></div></td>
+    <td class="diferenca igual">Sem mudança</td>
+  </tr>
+<tr>
+    <th scope="row">OC003<small>Dano patrimonial</small></th>
+    <td><div class="medida"><strong>21<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:100.00%"></span></span></div></td>
+    <td><div class="medida"><strong>17<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:80.95%"></span></span></div></td>
+    <td class="diferenca reduziu">4 rodadas a menos</td>
+  </tr>
+<tr>
+    <th scope="row">OC004<small>Agressão física</small></th>
+    <td><div class="medida"><strong>8<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:38.10%"></span></span></div></td>
+    <td><div class="medida"><strong>8<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:38.10%"></span></span></div></td>
+    <td class="diferenca igual">Sem mudança</td>
+  </tr></tbody>
+</table>
+</section>
+  <section class="grupo-resultados" aria-labelledby="titulo-triagem">
+  <h2 id="titulo-triagem">Demonstração de triagem</h2>
+  <p>Este exemplo mostra como uma sugestão de prioridade altera a fila e os tempos de chegada no cenário fictício.</p>
+  <section class="comparacao" id="comparacao-3" aria-labelledby="titulo-3">
+  <h2 id="titulo-3">Como a prioridade muda?</h2>
+  <p>Cenário de triagem</p>
+  <table aria-labelledby="titulo-3">
+  <thead><tr>
+    <th scope="col"><span class="termo" tabindex="0" aria-describedby="chamado-3">Chamado<span class="dica" id="chamado-3" role="tooltip">Identificador de uma ocorrência fictícia no mapa.</span></span></th>
+    <th scope="col"><span class="serie serie-a" aria-hidden="true"></span>Prioridade informada</th>
+    <th scope="col"><span class="serie serie-b" aria-hidden="true"></span>Prioridade sugerida</th>
+    <th scope="col"><span class="termo" tabindex="0" aria-describedby="diferenca-3">Diferença<span class="dica" id="diferenca-3" role="tooltip">Quanto o tempo da segunda condição mudou em relação à primeira.</span></span></th>
+  </tr></thead>
+  <tbody><tr>
+    <th scope="row">OC001<small>Ameaça</small></th>
+    <td><div class="medida"><strong>4<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:22.22%"></span></span></div></td>
+    <td><div class="medida"><strong>4<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:22.22%"></span></span></div></td>
+    <td class="diferenca igual">Sem mudança</td>
+  </tr>
+<tr>
+    <th scope="row">OC002<small>Violência psicológica</small></th>
+    <td><div class="medida"><strong>8<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:44.44%"></span></span></div></td>
+    <td><div class="medida"><strong>18<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:100.00%"></span></span></div></td>
+    <td class="diferenca aumentou">10 rodadas a mais</td>
+  </tr>
+<tr>
+    <th scope="row">OC003<small>Dano patrimonial</small></th>
+    <td><div class="medida"><strong>17<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:94.44%"></span></span></div></td>
+    <td><div class="medida"><strong>5<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:27.78%"></span></span></div></td>
+    <td class="diferenca reduziu">12 rodadas a menos</td>
+  </tr>
+<tr>
+    <th scope="row">OC004<small>Agressão física</small></th>
+    <td><div class="medida"><strong>8<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-a" style="width:44.44%"></span></span></div></td>
+    <td><div class="medida"><strong>8<span class="somente-leitor"> rodadas</span></strong><span class="trilho" aria-hidden="true"><span class="barra serie-b" style="width:44.44%"></span></span></div></td>
+    <td class="diferenca igual">Sem mudança</td>
+  </tr></tbody>
+</table>
+</section>
+</section>
+  <footer>Resultados de cenários fictícios de simulação multiagente.</footer>
+</main>
+</body>
+</html>
