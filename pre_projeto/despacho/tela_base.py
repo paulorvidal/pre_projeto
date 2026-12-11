@@ -26,7 +26,7 @@ class TelaBase(TelaExperimentos):
         self.alvos_ajuda.clear()
         alvos = {}
         self.texto(tela, "Base de ocorrências", 32, 24, "titulo")
-        self.texto(tela, "Veja quais campos do CSV são usados para montar os chamados fictícios.",
+        self.texto(tela, "O CSV é lido neste computador.",
                    33, 67, "normal", SECUNDARIO)
         self.arquivo(tela, estado, alvos, mouse)
         self.categorias(tela, estado)
@@ -56,10 +56,10 @@ class TelaBase(TelaExperimentos):
 
     def categorias(self, tela, estado):
         self.cartao(tela, (32, 202, 1056, 286))
-        self.texto(tela, "Tipos mais frequentes no arquivo", 52, 224, "secao")
-        self.texto(tela, "Tipo de ocorrência", 52, 265, "botao", SECUNDARIO)
+        self.texto(tela, "Tipos mais frequentes", 52, 224, "secao")
+        self.texto(tela, "Tipo de ocorrência (crime)", 52, 265, "botao", SECUNDARIO)
         self.texto(tela, "Registros", 601, 265, "botao", SECUNDARIO)
-        self.texto(tela, "Local mais frequente neste tipo", 742, 265, "botao", SECUNDARIO)
+        self.texto(tela, "Categoria de local mais comum (local)", 742, 265, "botao", SECUNDARIO)
         self.ajuda((52, 261, 520, 29), "O campo crime do CSV fornece os tipos usados no cenário.")
         self.ajuda((584, 261, 145, 29), "Número de linhas do CSV com esse tipo de ocorrência.")
         self.ajuda((730, 261, 338, 29), "Categoria de local mais frequente entre os locais informados nesse tipo.")
@@ -86,9 +86,12 @@ class TelaBase(TelaExperimentos):
         caixa = pygame.Rect(32, 506, 1056, 122)
         pygame.draw.rect(tela, DESTAQUE, caixa, border_radius=14)
         pygame.draw.rect(tela, CONTORNO, caixa, width=1, border_radius=14)
-        self.texto(tela, "Da base para o mapa", 52, 524, "secao")
-        self.linhas_texto(tela, f"Tipos, frequências e locais ajudam a montar os {estado.quantidade_chamados} chamados. "
-                          "Posições, chegadas dos chamados e sinais de urgência vêm do cenário fictício.", 52, 557, 986)
-        self.texto(tela, "O CSV não contém a prioridade do chamado.", 52, 603, "pequena", AZUL)
-        self.ajuda((51, 522, 1000, 99), "A base fornece categorias. O simulador usa as posições e os sinais fictícios "
-                   "para demonstrar a triagem e o despacho das equipes.")
+        self.texto(tela, "O que entra na simulação", 52, 524, "secao")
+        self.texto(tela, f"As contagens orientam os tipos e locais dos {estado.quantidade_chamados} chamados fictícios.",
+                   52, 555, "normal", SECUNDARIO, largura=986)
+        self.texto(tela, "Posições no mapa, rodadas de entrada e prioridades são simuladas.",
+                   52, 577, "normal", SECUNDARIO, largura=986)
+        self.texto(tela, "Os demais campos do CSV ficam fora do cenário e dos relatórios.",
+                   52, 603, "pequena", AZUL, largura=986)
+        self.ajuda((51, 522, 1000, 99), "O programa conta os tipos da coluna crime e usa categorias de local, como casa, "
+                   "para montar os chamados da simulação.")

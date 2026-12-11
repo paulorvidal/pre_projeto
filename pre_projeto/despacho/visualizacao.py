@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 import pygame
 
 from .ajuda import AjudaMouse
-from .cenario import ALTURA, LARGURA, PAREDES, Chamado
+from .cenario import ALTURA, LARGURA, MAPA_PADRAO, Chamado
 
 
 @dataclass
@@ -56,8 +56,8 @@ CHAMADOS_VISIVEIS = 4
 RODADAS_DE_RASTRO = 10
 LINHA_TEMPO = pygame.Rect(MARGEM, 552, LARGURA * CELULA, 22)
 MAPA_VISUAL = pygame.Rect(MARGEM, TOPO, LARGURA * CELULA, ALTURA * CELULA)
-CORES_EQUIPES = ("#275ad3", "#7e43ce", "#b05727", "#007368")
-CORES_LEGENDA = ("#8fb2ff", "#d8adff", "#ffb284", "#83e5d7")
+CORES_EQUIPES = ("#275ad3", "#0b7461", "#b05727", "#a12b43")
+CORES_LEGENDA = ("#8fb2ff", "#61d9bd", "#ffb284", "#ff9fa9")
 FUNDO = "#111b2d"
 SUPERFICIE = "#1c2a40"
 BOTAO = "#253954"
@@ -65,16 +65,15 @@ TEXTO = "#f1f5ff"
 SECUNDARIO = "#b8c7dc"
 PAREDE = "#42536e"
 CORES_PRIORIDADE = {
-    "Baixa": "#bbcdf6",
+    "Baixa": "#b7cbd9",
     "Moderada": "#f9db91",
     "Alta": "#fcb876",
-    "Crítica": "#ffadb7",
+    "Crítica": "#ffb4a6",
 }
 CHEGADA = "#83e5b0"
 EM_TRANSITO = "#8fb2ff"
 PROGRAMADO = "#6c7c92"
 AJUDA_PAREDE = "Parede. As equipes precisam contornar as células escuras."
-AJUDA_PREVISAO = "A previsão soma o tempo até a equipe ficar livre e o trajeto até o chamado."
 AJUDA_BOTOES = {
     pygame.K_HOME: "Ir para a primeira rodada.",
     pygame.K_LEFT: "Voltar uma rodada. Atalho: seta para a esquerda.",
@@ -90,39 +89,38 @@ def nome_curto(nome):
     return nome.rsplit("_", 1)[0]
 
 
-def centro(posicao):
+def centro(posicao, area, celula):
     x, y = posicao
-    return MARGEM + x * CELULA + CELULA // 2, TOPO + y * CELULA + CELULA // 2
+    return area.left + x * celula + celula // 2, area.top + y * celula + celula // 2
 
 
-def estado_chamado(chamado, rodada):
+def estado_chamado(chamado, rodada, cores_equipes=None):
     if chamado.chegada is not None:
         espera = chamado.despacho - chamado.entrada
         resposta = chamado.chegada - chamado.entrada
         return CHEGADA, f"{nome_curto(chamado.equipe)} chegou · espera {espera} · resposta {resposta} rod."
     cor = CORES_PRIORIDADE[chamado.nivel]
     if chamado.equipe is not None:
-        return EM_TRANSITO, f"{nome_curto(chamado.equipe)} a caminho · saiu na rodada {chamado.despacho}"
+        equipe = nome_curto(chamado.equipe)
+        cor = (cores_equipes or {}).get(equipe, EM_TRANSITO)
+        return cor, f"{equipe} a caminho · saiu na rodada {chamado.despacho}"
     return cor, f"Na fila há {rodada - chamado.entrada} rod."
 
 
 def explicar_prioridade(chamado):
     if chamado.prioridade_sugerida is not None:
-        informada = ""
-        if chamado.prioridade_informada is not None:
-            informada = f"O cenário informou {chamado.prioridade_informada}/10. "
-        return f"{informada}A triagem sugeriu {chamado.prioridade_sugerida}/10. {chamado.motivo_prioridade}."
+        return f"Prioridade {chamado.nivel.lower()}, {chamado.prioridade}/10. {chamado.motivo_prioridade}."
     if chamado.origem_prioridade == "informada_revisao":
-        return f"A triagem manteve a prioridade informada, {chamado.prioridade}/10. {chamado.motivo_prioridade}."
-    return f"Prioridade {chamado.nivel.lower()}, {chamado.prioridade}/10. Pontuações maiores adiantam o chamado na fila por prioridade."
+        return f"A triagem manteve a nota {chamado.prioridade}/10 do cenário."
+    return f"Prioridade {chamado.nivel.lower()}, {chamado.prioridade}/10. Na fila por prioridade, a nota maior vem primeiro."
 
 
 def explicar_estado(chamado):
     if chamado.chegada is not None:
         return "Espera conta da entrada até o despacho. Resposta conta da entrada até a chegada."
     if chamado.equipe is not None:
-        return "O despachante selecionou a equipe e ela está em deslocamento até o chamado."
-    return "O chamado já entrou na fila e aguarda a escolha de uma equipe."
+        return "A equipe já saiu para atender este chamado."
+    return "O chamado está na fila, à espera de uma equipe."
 
 
 def desenhar_texto(tela, conteudo, posicao, fonte, cor=TEXTO, largura=None):
@@ -133,14 +131,14 @@ def desenhar_texto(tela, conteudo, posicao, fonte, cor=TEXTO, largura=None):
     tela.blit(fonte.render(conteudo, True, cor), posicao)
 
 
-def desenhar_destinos(tela, fonte, quadro, cores_equipes, ajuda, demonstracao):
+def desenhar_destinos(tela, fonte, quadro, cores_equipes, ajuda, demonstracao, area, celula):
     destinos = {}
     for chamado in quadro.chamados:
         if chamado.chegada is None:
             destinos.setdefault(chamado.destino, []).append(chamado)
 
     for posicao, chamados in destinos.items():
-        x, y = centro(posicao)
+        x, y = centro(posicao, area, celula)
         ativos = [chamado for chamado in chamados if chamado.entrada <= quadro.rodada]
         if demonstracao and not ativos:
             chamado = min(chamados, key=lambda item: item.entrada)
@@ -156,37 +154,44 @@ def desenhar_destinos(tela, fonte, quadro, cores_equipes, ajuda, demonstracao):
         cor = cores_equipes.get(equipe, CORES_PRIORIDADE[chamado.nivel])
         cor_texto = TEXTO if equipe else FUNDO
         rotulo = chamado.id if len(ativos) == 1 else f"×{len(ativos)}"
-        largura_id = min(CELULA - 5, fonte.size(rotulo)[0])
+        if fonte.size(rotulo)[0] > celula - 5:
+            rotulo = rotulo.removeprefix("OC")
+        largura_id = min(celula - 5, fonte.size(rotulo)[0])
         largura_marcador = largura_id + 4
-        marcador = pygame.Rect(x - largura_marcador // 2, y - 18, largura_marcador, 18)
+        altura_marcador = min(18, celula // 2 + 1)
+        marcador = pygame.Rect(x - largura_marcador // 2, y - altura_marcador, largura_marcador, altura_marcador)
         pygame.draw.rect(tela, cor, marcador, border_radius=5)
-        desenhar_texto(tela, rotulo, (x - largura_id // 2, y - 16), fonte, cor_texto, largura_id)
+        desenhar_texto(tela, rotulo, (x - largura_id // 2, marcador.y + 1), fonte, cor_texto, largura_id)
         estado = f"{equipe} a caminho deste local." if equipe else "Chamado na fila de espera."
         if len(ativos) > 1:
             estado = f"{len(ativos)} chamados neste local. {estado}"
         ajuda.append((marcador, f"{chamado.id} · {chamado.crime}. {estado}"))
 
 
-def desenhar_mapa(tela, pequena, fonte_marcador, quadros, indice, equipes, ajuda, demonstracao):
+def desenhar_mapa(tela, pequena, fonte_marcador, quadros, indice, equipes, ajuda, demonstracao, mapa):
     quadro = quadros[indice]
-    ajuda.append((MAPA_VISUAL, "Mapa do cenário. A equipe pode avançar uma célula livre por rodada."))
-    for x in range(LARGURA):
-        desenhar_texto(tela, str(x), (centro((x, 0))[0] - 6, TOPO - 18), pequena, SECUNDARIO)
-    for y in range(ALTURA):
-        desenhar_texto(tela, str(y), (10, centro((0, y))[1] - 6), pequena, SECUNDARIO)
-        for x in range(LARGURA):
-            caixa = pygame.Rect(MARGEM + x * CELULA, TOPO + y * CELULA, CELULA - 1, CELULA - 1)
-            pygame.draw.rect(tela, PAREDE if (x, y) in PAREDES else "#dce6f3", caixa)
-
-    for x, y in sorted(PAREDES):
-        parede = pygame.Rect(MARGEM + x * CELULA, TOPO + y * CELULA, CELULA, CELULA)
-        ajuda.append((parede, AJUDA_PAREDE))
+    celula = max(1, min(MAPA_VISUAL.width // mapa.largura, MAPA_VISUAL.height // mapa.altura))
+    area = pygame.Rect(0, 0, mapa.largura * celula, mapa.altura * celula)
+    area.center = MAPA_VISUAL.center
+    ajuda.append((area, "Visão geral da simulação. As equipes podem andar uma célula por rodada."))
+    for x in range(mapa.largura):
+        largura_texto = pequena.size(str(x))[0]
+        desenhar_texto(tela, str(x), (centro((x, 0), area, celula)[0] - largura_texto // 2, area.top - 18),
+                       pequena, SECUNDARIO)
+    for y in range(mapa.altura):
+        desenhar_texto(tela, str(y), (area.left - 23, centro((0, y), area, celula)[1] - 6), pequena, SECUNDARIO)
+        for x in range(mapa.largura):
+            caixa = pygame.Rect(area.left + x * celula, area.top + y * celula, celula - 1, celula - 1)
+            parede = (x, y) in mapa.paredes
+            pygame.draw.rect(tela, PAREDE if parede else "#dce6f3", caixa)
+            if parede:
+                ajuda.append((caixa, AJUDA_PAREDE))
 
     nomes = sorted(quadro.equipes)
     cores_equipes = {nome: CORES_EQUIPES[i % len(CORES_EQUIPES)] for i, nome in enumerate(nomes)}
     recentes = quadros[max(0, indice - RODADAS_DE_RASTRO):indice + 1]
     for nome, cor in cores_equipes.items():
-        trilha = [centro(passo.equipes[nome]) for passo in recentes]
+        trilha = [centro(passo.equipes[nome], area, celula) for passo in recentes]
         for inicio, fim in zip(trilha, trilha[1:]):
             if inicio != fim:
                 pygame.draw.line(tela, cor, inicio, fim, 3)
@@ -194,9 +199,12 @@ def desenhar_mapa(tela, pequena, fonte_marcador, quadros, indice, equipes, ajuda
                 trecho = pygame.Rect(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
                 ajuda.append((trecho.inflate(10, 10), f"Trecho recente do caminho percorrido por {nome}."))
 
-    desenhar_destinos(tela, fonte_marcador, quadro, cores_equipes, ajuda, demonstracao)
+    desenhar_destinos(tela, fonte_marcador, quadro, cores_equipes, ajuda, demonstracao, area, celula)
 
-    equipes_por_nome = {equipe.id: equipe.nome for equipe in equipes}
+    equipes_por_nome = {
+        equipe.id: "Equipe" if equipe.nome in ("Patrulha Leste", "Patrulha Oeste") else equipe.nome
+        for equipe in equipes
+    }
     equipes_em_rota = {
         nome_curto(chamado.equipe): chamado.id for chamado in quadro.chamados
         if chamado.equipe is not None and chamado.chegada is None
@@ -204,18 +212,22 @@ def desenhar_mapa(tela, pequena, fonte_marcador, quadros, indice, equipes, ajuda
     dicas_equipes = {}
     for i, nome in enumerate(nomes):
         cor = cores_equipes[nome]
-        x, y = centro(quadro.equipes[nome])
-        x += -7 if i == 0 else 7
-        pygame.draw.circle(tela, cor, (x, y + 8), 11)
-        largura_nome = pequena.size(nome)[0]
-        desenhar_texto(tela, nome, (x - largura_nome // 2, y - 1), pequena)
+        x, y = centro(quadro.equipes[nome], area, celula)
+        deslocamento = min(7, celula // 6)
+        x += -deslocamento if i == 0 else deslocamento
+        y += min(8, celula // 5)
+        raio = max(4, min(11, celula // 4 + 1))
+        pygame.draw.circle(tela, cor, (x, y), raio)
+        fonte_equipe = fonte_marcador if celula < 32 else pequena
+        nome_renderizado = fonte_equipe.render(nome, True, TEXTO)
+        tela.blit(nome_renderizado, nome_renderizado.get_rect(center=(x, y)))
         equipe = equipes_por_nome.get(nome, "Equipe de atendimento")
         estado = "Posição inicial da equipe."
         if not demonstracao:
             chamado = equipes_em_rota.get(nome)
             estado = f"A caminho de {chamado}." if chamado else "Equipe livre nesta rodada."
         dicas_equipes[nome] = f"{nome} · {equipe}. {estado}"
-        ajuda.append((pygame.Rect(x - 11, y - 3, 22, 22), dicas_equipes[nome]))
+        ajuda.append((pygame.Rect(x - raio, y - raio, 2 * raio, 2 * raio), dicas_equipes[nome]))
 
     y_legenda = FIM_MAPA + 10
     pygame.draw.rect(tela, PAREDE, (MARGEM, y_legenda + 1, 14, 14), border_radius=3)
@@ -232,7 +244,7 @@ def desenhar_mapa(tela, pequena, fonte_marcador, quadros, indice, equipes, ajuda
         return
     pygame.draw.rect(tela, CORES_PRIORIDADE["Moderada"], (x, y_legenda + 2, 14, 12), border_radius=4)
     desenhar_texto(tela, "Na fila", (x + 20, y_legenda), pequena, SECUNDARIO)
-    ajuda.append((pygame.Rect(x, y_legenda, 74, 17), "Os marcadores claros são chamados na fila. A cor indica sua prioridade."))
+    ajuda.append((pygame.Rect(x, y_legenda, 74, 17), "Chamados na fila. A cor mostra a prioridade."))
     x += 82
     if demonstracao:
         pygame.draw.circle(tela, PROGRAMADO, (x + 7, y_legenda + 8), 4)
@@ -284,24 +296,17 @@ def descrever_decisao(texto, chamados):
     if separador and chamado and equipe:
         previsao = next((parte.removeprefix("previsão ") for parte in detalhes if parte.startswith("previsão ")), "")
         melhor, _, livre = previsao.partition(" contra ")
-        motivo = f"A partir de agora, {equipe} levaria {melhor} rodadas para chegar." if melhor.isdecimal() else "O chamado segue na fila."
+        motivo = f"{equipe} prevê chegar em {melhor} rodadas." if melhor.isdecimal() else ""
         if livre.isdecimal() and melhor.isdecimal():
-            motivo += f" A equipe livre levaria {livre} rodadas."
-        return f"{chamado} ficou na fila para esperar {equipe}.", motivo
+            motivo += f"\nEquipe livre em {livre}."
+        return f"{chamado} espera {equipe}.", motivo
 
     chamado, separador, equipe = cabecalho.partition(" para ")
     if separador and chamado and equipe:
-        propostas = []
-        for parte in detalhes:
-            nome, _, tempo = parte.rpartition(" ")
-            if nome and tempo.isdecimal():
-                propostas.append(f"{nome} em {tempo}")
-        motivos = []
+        motivo = ""
         if chamado in chamados and chamados[chamado].urgente:
-            motivos.append("Por urgência, foi escolhida uma equipe livre.")
-        if propostas:
-            motivos.append(f"Rodadas a partir de agora até a chegada: {' · '.join(propostas)}.")
-        return f"{equipe} saiu para atender {chamado}.", " ".join(motivos)
+            motivo = f"{chamado}: a urgência exige uma equipe livre."
+        return f"{equipe} saiu para {chamado}.", motivo
 
     return cabecalho, " · ".join(detalhes)
 
@@ -316,45 +321,53 @@ def narrar_rodada(quadro, ultimo, demonstracao):
     chegadas = [chamado.id for chamado in quadro.chamados if chamado.chegada == quadro.rodada]
     eventos = []
     if entradas:
-        eventos.append(f"Entrada: {', '.join(entradas)}.")
+        ocorrencias = ', '.join(entradas) if len(entradas) <= 3 else f"{len(entradas)} chamados"
+        eventos.append(f"Entradas: {ocorrencias}.")
     if chegadas:
-        eventos.append(f"Chegada: {', '.join(chegadas)}.")
+        ocorrencias = ', '.join(chegadas) if len(chegadas) <= 3 else f"{len(chegadas)} chamados"
+        eventos.append(f"Chegadas: {ocorrencias}.")
 
     if quadro.decisoes:
-        foco = next((texto for texto in quadro.decisoes if " aguarda " in texto), quadro.decisoes[0])
-        titulo, detalhe = descrever_decisao(foco, chamados)
-        if len(quadro.decisoes) > 1:
-            eventos.append(f"Outras decisões de despacho: {len(quadro.decisoes) - 1}.")
-        return titulo, detalhe, " ".join(eventos)
+        destaques = quadro.decisoes[:2]
+        resumos = [descrever_decisao(texto, chamados) for texto in destaques]
+        titulo = "\n".join(texto for texto, _ in resumos)
+        motivo = next((texto for _, texto in resumos if texto), "")
+        if len(quadro.decisoes) > len(destaques):
+            eventos.append(f"Total de decisões na rodada: {len(quadro.decisoes)}.")
+        return titulo, motivo, "\n".join(eventos)
 
+    outros = "\n".join(eventos)
     deslocamentos = [f"{nome_curto(chamado.equipe)} segue para {chamado.id}." for chamado in quadro.chamados
                      if chamado.equipe is not None and chamado.chegada is None]
     if quadro.rodada == ultimo.rodada and quadro.chamados and all(c.chegada is not None for c in quadro.chamados):
-        return "Atendimento concluído.", "As equipes chegaram a todos os chamados.", " ".join(eventos)
+        return "Atendimento concluído.", "As equipes chegaram a todos os chamados.", outros
     if chegadas:
         titulo = "A equipe chegou ao destino." if len(chegadas) == 1 else "Equipes chegaram aos destinos."
-        return titulo, "O tempo de resposta é contado da entrada do chamado até a chegada.", " ".join(eventos)
+        return titulo, "A chegada encerra a contagem do tempo de resposta.", outros
     if quadro.fila and deslocamentos and len(deslocamentos) == len(quadro.equipes):
-        return "Todas as equipes estão a caminho.", "Os chamados da fila aguardam uma equipe livre.", " ".join(eventos)
+        return "Todas as equipes estão a caminho.", "Os chamados da fila aguardam uma equipe livre.", outros
     if deslocamentos:
-        return "Deslocamento em andamento.", " ".join(deslocamentos), " ".join(eventos)
+        return "Deslocamento em andamento.", " ".join(deslocamentos), outros
     if quadro.fila:
-        return "Há chamados na fila.", "Eles aguardam a escolha de uma equipe.", " ".join(eventos)
-    return "Aguardando chamados.", "O despacho começa quando um chamado entra no cenário.", " ".join(eventos)
+        return "Há chamados na fila.", "Eles aguardam a escolha de uma equipe.", outros
+    return "Aguardando chamados.", "O despacho começa quando um chamado entra no cenário.", outros
 
 
 def desenhar_linhas(tela, texto, x, y, fonte, cor, largura, limite):
     linhas = []
-    atual = ""
-    for palavra in texto.split():
-        candidata = f"{atual} {palavra}".strip()
-        if atual and fonte.size(candidata)[0] > largura and len(linhas) + 1 < limite:
+    for paragrafo in texto.splitlines():
+        atual = ""
+        for palavra in paragrafo.split():
+            candidata = f"{atual} {palavra}".strip()
+            if atual and fonte.size(candidata)[0] > largura and len(linhas) + 1 < limite:
+                linhas.append(atual)
+                atual = palavra
+            else:
+                atual = candidata
+        if atual:
             linhas.append(atual)
-            atual = palavra
-        else:
-            atual = candidata
-    if atual:
-        linhas.append(atual)
+        if len(linhas) >= limite:
+            break
     for linha in linhas:
         desenhar_texto(tela, linha, (x, y), fonte, cor, largura)
         y += fonte.get_linesize() + 2
@@ -371,17 +384,15 @@ def desenhar_momento(tela, fontes, quadro, ultimo, ajuda, demonstracao):
 
     evento, motivo, outros = narrar_rodada(quadro, ultimo, demonstracao)
     y = desenhar_linhas(tela, evento, x, 130, normal, TEXTO, largura, 2)
-    y = desenhar_linhas(tela, motivo, x, y + 2, pequena, SECUNDARIO, largura, 3)
-    if outros and y + pequena.get_height() + 6 <= caixa.bottom:
-        desenhar_texto(tela, outros, (x, y + 2), pequena, SECUNDARIO, largura)
+    y = desenhar_linhas(tela, motivo, x, y + 2, pequena, SECUNDARIO, largura, 2)
+    limite_eventos = (caixa.bottom - y - 8) // (pequena.get_linesize() + 2)
+    if outros and limite_eventos > 0:
+        desenhar_linhas(tela, outros, x, y + 2, pequena, SECUNDARIO, largura, limite_eventos)
 
-    informacoes = [evento, motivo, outros]
-    if quadro.decisoes:
-        informacoes.append(AJUDA_PREVISAO)
-    if len(quadro.decisoes) > 1:
-        chamados = {chamado.id: chamado for chamado in quadro.chamados}
-        informacoes.extend(" ".join(descrever_decisao(texto, chamados)) for texto in quadro.decisoes)
-    ajuda.append((caixa, " ".join(parte for parte in informacoes if parte)))
+    dica = "Inicie a simulação para acompanhar as decisões por rodada." if demonstracao else (
+        "Em Opções, abra Auditoria para ver os passos desta rodada em ordem."
+    )
+    ajuda.append((caixa, dica))
 
 
 def desenhar_painel(tela, fontes, quadro, ultimo, primeiro_chamado, ajuda, demonstracao):
@@ -419,9 +430,10 @@ def desenhar_painel(tela, fontes, quadro, ultimo, primeiro_chamado, ajuda, demon
     ajuda.append((pygame.Rect(PAINEL, 317, LARGURA_PAINEL, 30),
                   "A lista mostra primeiro os chamados com equipe a caminho, depois a fila e os atendidos mais recentes. Role para ver os demais."))
 
+    cores_equipes = {nome: CORES_LEGENDA[i % len(CORES_LEGENDA)] for i, nome in enumerate(sorted(quadro.equipes))}
     chamados = ordenar_chamados(quadro, demonstracao)[primeiro_chamado:primeiro_chamado + CHAMADOS_VISIVEIS]
     for i, chamado in enumerate(chamados):
-        cor, estado = estado_chamado(chamado, quadro.rodada)
+        cor, estado = estado_chamado(chamado, quadro.rodada, cores_equipes)
         dica_estado = explicar_estado(chamado)
         if demonstracao:
             estado = f"Entra na rodada {chamado.entrada}"
@@ -431,8 +443,6 @@ def desenhar_painel(tela, fontes, quadro, ultimo, primeiro_chamado, ajuda, demon
         pygame.draw.rect(tela, SUPERFICIE, caixa, border_radius=8)
         pygame.draw.rect(tela, cor, (PAINEL, y + 9, 3, 42), border_radius=2)
         prioridade = f"{chamado.prioridade}/10"
-        if chamado.prioridade_sugerida is not None and chamado.prioridade_informada is not None:
-            prioridade = f"{chamado.prioridade_informada} → {prioridade}"
         largura_nota = normal.size(prioridade)[0]
         desenhar_texto(tela, f"{chamado.id} · {chamado.crime}", (x, y + 5), normal,
                        largura=largura - largura_nota - 12)
@@ -451,19 +461,19 @@ def desenhar_painel(tela, fontes, quadro, ultimo, primeiro_chamado, ajuda, demon
         ajuda.append((pygame.Rect(x, y + 42, min(largura, pequena.size(estado)[0]), 18), dica_estado))
 
 def desenhar(tela, fontes, quadros, indice, politica, reproduzindo, botoes, equipes,
-             *, contexto=None, primeiro_chamado=0, demonstracao=False, ritmo=0):
+             *, contexto=None, primeiro_chamado=0, demonstracao=False, ritmo=0, mapa=MAPA_PADRAO):
     grande, _, normal, pequena, fonte_marcador = fontes
     ajuda = []
     tela.fill(FUNDO)
     desenhar_texto(tela, "Despacho no mapa", (MARGEM, 22), grande)
     desenhar_texto(tela, contexto or politica, (MARGEM, 62), normal, SECUNDARIO, LARGURA * CELULA)
-    desenhar_mapa(tela, pequena, fonte_marcador, quadros, indice, equipes, ajuda, demonstracao)
+    desenhar_mapa(tela, pequena, fonte_marcador, quadros, indice, equipes, ajuda, demonstracao, mapa)
     desenhar_painel(tela, fontes, quadros[indice], quadros[-1], primeiro_chamado, ajuda, demonstracao)
     desenhar_texto(tela, "Passe o mouse sobre o mapa e os chamados para ver detalhes.",
                    (MARGEM, 638), pequena, SECUNDARIO)
 
     if demonstracao:
-        desenhar_texto(tela, "Use Rodar simulação para acompanhar as equipes no mapa.",
+        desenhar_texto(tela, "Use Rodar comparação para acompanhar as equipes no mapa.",
                        (MARGEM, 572), normal, SECUNDARIO)
         return ajuda
 
@@ -496,11 +506,12 @@ class Reproducao:
     """Controla as rodadas em uma superfície fornecida pela interface."""
 
     def __init__(self, quadros, fifo=False, equipes=(), *, contexto=None, rodada_inicial=0,
-                 reproduzindo=False, demonstracao=False):
+                 reproduzindo=False, demonstracao=False, mapa=MAPA_PADRAO, controles_simples=False):
         if not quadros:
             raise ValueError("Informe pelo menos um quadro para a reprodução.")
         self.quadros = quadros
         self.equipes = equipes
+        self.mapa = mapa
         self.contexto = contexto
         self.politica = "Ordem de chegada (FIFO)" if fifo else "Prioridade da ocorrência"
         self.demonstracao = demonstracao
@@ -514,16 +525,23 @@ class Reproducao:
         pygame.font.init()
         fonte = pygame.font.match_font("dejavusans,segoeui,arial")
         self.fontes = tuple(pygame.font.Font(fonte, tamanho) for tamanho in (28, 18, 15, 13, 10))
+        controles = (
+            (0, 70, pygame.K_HOME, "Início"),
+            (80, 94, pygame.K_LEFT, "Anterior"),
+            (184, 120, pygame.K_SPACE, "Reproduzir"),
+            (314, 92, pygame.K_RIGHT, "Próxima"),
+            (416, 66, pygame.K_END, "Fim"),
+            (492, 148, pygame.K_v, "Ritmo"),
+        )
+        if controles_simples:
+            controles = (
+                (0, 94, pygame.K_LEFT, "Anterior"),
+                (104, 120, pygame.K_SPACE, "Reproduzir"),
+                (234, 92, pygame.K_RIGHT, "Próxima"),
+            )
         self.botoes = [
             (pygame.Rect(MARGEM + deslocamento, 585, largura, 38), tecla, rotulo)
-            for deslocamento, largura, tecla, rotulo in (
-                (0, 70, pygame.K_HOME, "Início"),
-                (80, 94, pygame.K_LEFT, "Anterior"),
-                (184, 120, pygame.K_SPACE, "Reproduzir"),
-                (314, 92, pygame.K_RIGHT, "Próxima"),
-                (416, 66, pygame.K_END, "Fim"),
-                (492, 148, pygame.K_v, "Ritmo"),
-            )
+            for deslocamento, largura, tecla, rotulo in controles
         ]
 
     @property
@@ -534,7 +552,7 @@ class Reproducao:
         """Desenha no tamanho lógico do replay e devolve os alvos de ajuda."""
         return desenhar(superficie, self.fontes, self.quadros, self.indice, self.politica, self.reproduzindo,
                         self.botoes, self.equipes, contexto=self.contexto, primeiro_chamado=self.primeiro_chamado,
-                        demonstracao=self.demonstracao, ritmo=self.ritmo)
+                        demonstracao=self.demonstracao, ritmo=self.ritmo, mapa=self.mapa)
 
     def rolar(self, delta):
         limite = max(0, len(self.quadro.chamados) - CHAMADOS_VISIVEIS)
@@ -591,7 +609,8 @@ class Reproducao:
         return self.tecla(tecla)
 
 
-def exibir(quadros, fifo=False, equipes=(), *, contexto=None, rodada_inicial=0, voltar_ao_painel=False):
+def exibir(quadros, fifo=False, equipes=(), *, contexto=None, rodada_inicial=0, voltar_ao_painel=False,
+           mapa=MAPA_PADRAO):
     """Reproduz o histórico. Retorna True ao voltar e False ao fechar a janela."""
     if not quadros:
         return True
@@ -606,7 +625,7 @@ def exibir(quadros, fifo=False, equipes=(), *, contexto=None, rodada_inicial=0, 
         pintura = pygame.Surface((LARGURA_JANELA, ALTURA_JANELA))
         pygame.display.set_caption("Reprodução do despacho")
         relogio = pygame.time.Clock()
-        replay = Reproducao(quadros, fifo, equipes, contexto=contexto, rodada_inicial=rodada_inicial)
+        replay = Reproducao(quadros, fifo, equipes, contexto=contexto, rodada_inicial=rodada_inicial, mapa=mapa)
         ajuda = AjudaMouse()
         rotulo_saida = "Voltar à comparação" if voltar_ao_painel else "Fechar replay"
         botao_saida = pygame.Rect(LARGURA_JANELA - MARGEM - 185, 638, 185, 29)

@@ -2,7 +2,7 @@ from collections import deque
 
 from maspy import Environment, Percept
 
-from .cenario import ALTURA, LARGURA, PAREDES
+from .cenario import MAPA_PADRAO
 
 
 def vizinhos(posicao, largura, altura, paredes):
@@ -36,12 +36,13 @@ def calcular_rota(origem, destino, largura, altura, paredes):
 
 
 class Grade(Environment):
-    def __init__(self, nome, bases):
+    def __init__(self, nome, bases, *, mapa=MAPA_PADRAO):
         super().__init__(nome)
         self.bases = bases
         self.posicoes = {}
-        mapa = LARGURA, ALTURA, tuple(sorted(PAREDES))
-        self.create(Percept("mapa", mapa, adds_event=False))
+        self.mapa = mapa
+        percepcao = mapa.largura, mapa.altura, tuple(sorted(mapa.paredes))
+        self.create(Percept("mapa", percepcao, adds_event=False))
 
     def on_connect(self, agente):
         base = self.bases[agente.rsplit("_", 1)[0]]
@@ -58,7 +59,7 @@ class Grade(Environment):
 
     def mover(self, agente, destino):
         origem = self.posicoes[agente].values[1:]
-        if destino not in vizinhos(origem, LARGURA, ALTURA, PAREDES):
+        if destino not in vizinhos(origem, self.mapa.largura, self.mapa.altura, self.mapa.paredes):
             raise ValueError(f"Movimento inválido: {origem} -> {destino}")
 
         self.atualizar_posicao(agente, destino)

@@ -8,7 +8,7 @@ from maspy import Admin, Channel
 from despacho.agentes.despachante import Despachante
 from despacho.agentes.equipe import Equipe
 from despacho.ambiente import Grade
-from despacho.cenario import ALTURA, CANAL, LARGURA, MAPA, PAREDES, carregar_cenario
+from despacho.cenario import CANAL, MAPA, carregar_cenario
 from despacho.terminal import Terminal
 
 
@@ -58,12 +58,12 @@ def main():
     args = parser.parse_args()
 
     try:
-        cadastro, chamados = carregar_cenario(args.cenario, usar_triagem=args.triagem)
+        cadastro, chamados, mapa = carregar_cenario(args.cenario, usar_triagem=args.triagem, incluir_mapa=True)
     except (OSError, ValueError, KeyError, TypeError) as erro:
         parser.error(f"Dados simulados inválidos: {erro}")
 
     admin = Admin()
-    grade = Grade(MAPA, {equipe.id: equipe.base for equipe in cadastro})
+    grade = Grade(MAPA, {equipe.id: equipe.base for equipe in cadastro}, mapa=mapa)
     canal = Channel(CANAL)
     equipes = [Equipe(dados) for dados in cadastro]
     nomes = [e.my_name for e in equipes]
@@ -89,7 +89,7 @@ def main():
     for equipe in equipes:
         dados = equipe.dados
         print(f"{dados.id} · {dados.nome} | {dados.especialidade} | {dados.integrantes} integrantes | Base {dados.base}")
-    print(f"Mapa conhecido pelas equipes: {LARGURA} x {ALTURA}, {len(PAREDES)} paredes")
+    print(f"Mapa conhecido pelas equipes: {mapa.largura} x {mapa.altura}, {len(mapa.paredes)} paredes")
 
     admin.start_system()
     if despachante.erro:
@@ -105,13 +105,13 @@ def main():
         from despacho.experimentos import exportar_historico
 
         try:
-            exportar_historico(args.historico, historico.quadros, cadastro)
+            exportar_historico(args.historico, historico.quadros, cadastro, mapa=mapa)
         except OSError as erro:
             parser.exit(1, f"Falha ao exportar histórico: {erro}\n")
     if args.visual and historico.quadros:
         from despacho.visualizacao import exibir
 
-        exibir(historico.quadros, fifo=args.fifo, equipes=cadastro)
+        exibir(historico.quadros, fifo=args.fifo, equipes=cadastro, mapa=mapa)
 
 
 if __name__ == "__main__":

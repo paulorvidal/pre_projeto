@@ -18,6 +18,19 @@ PAREDES = (
 
 
 @dataclass(frozen=True)
+class MapaCenario:
+    largura: int
+    altura: int
+    paredes: frozenset[tuple[int, int]]
+
+    def como_json(self):
+        return {"largura": self.largura, "altura": self.altura, "paredes": sorted(self.paredes)}
+
+
+MAPA_PADRAO = MapaCenario(LARGURA, ALTURA, frozenset(PAREDES))
+
+
+@dataclass(frozen=True)
 class DadosEquipe:
     id: str
     nome: str
@@ -67,23 +80,43 @@ class Chamado:
         return "pendente"
 
 
-def posicao_livre(valores, identificador):
-    if len(valores) == 2 and all(type(valor) is int for valor in valores):
+def posicao_livre(valores, identificador, mapa=MAPA_PADRAO):
+    if isinstance(valores, (tuple, list)) and len(valores) == 2 and all(type(valor) is int for valor in valores):
         x, y = valores
-        if 0 <= x < LARGURA and 0 <= y < ALTURA and (x, y) not in PAREDES:
+        if 0 <= x < mapa.largura and 0 <= y < mapa.altura and (x, y) not in mapa.paredes:
             return x, y
     raise ValueError(f"{identificador}: posição fora da grade ou em uma parede.")
 
 
-def carregar_cenario(arquivo=None, *, usar_triagem=False):
+def mapa_dos_dados(dados):
+    if "mapa" not in dados:
+        return MAPA_PADRAO
+    mapa = dados["mapa"]
+    if not isinstance(mapa, dict):
+        raise ValueError("Informe o tamanho e as paredes da grade.")
+    largura, altura = mapa["largura"], mapa["altura"]
+    if any(type(tamanho) is not int or tamanho < 1 for tamanho in (largura, altura)):
+        raise ValueError("A largura e a altura da grade devem ser inteiros positivos.")
+    grade_vazia = MapaCenario(largura, altura, frozenset())
+    lista_paredes = mapa["paredes"]
+    if not isinstance(lista_paredes, (list, tuple)):
+        raise ValueError("Informe as paredes como uma lista de posições da grade.")
+    paredes = frozenset(posicao_livre(parede, "Parede", grade_vazia) for parede in lista_paredes)
+    if len(paredes) != len(lista_paredes):
+        raise ValueError("As posições das paredes devem ser distintas.")
+    return MapaCenario(largura, altura, paredes)
+
+
+def carregar_cenario(arquivo=None, *, usar_triagem=False, incluir_mapa=False):
     if arquivo is None:
         arquivo = Path(__file__).with_name("dados_simulados.json")
 
     dados = json.loads(Path(arquivo).read_text(encoding="utf-8"))
+    mapa = mapa_dos_dados(dados)
     equipes = [
         DadosEquipe(
             item["id_equipe"], item["nome"], item["especialidade"],
-            item["integrantes"], posicao_livre(item["posicao_base"], item["id_equipe"]),
+            item["integrantes"], posicao_livre(item["posicao_base"], item["id_equipe"], mapa),
         )
         for item in dados["equipes"]
     ]
@@ -116,11 +149,13 @@ def carregar_cenario(arquivo=None, *, usar_triagem=False):
             raise ValueError(f"{id_chamado}: informe uma rodada inicial válida e status pendente.")
         chamados.append(Chamado(
             id_chamado, item["crime"], item["violencia_domestica"], item["local"],
-            posicao_livre(item["posicao"], id_chamado), prioridade, entrada,
+            posicao_livre(item["posicao"], id_chamado, mapa), prioridade, entrada,
             prioridade_informada=informada, prioridade_sugerida=sugerida,
             origem_prioridade=origem, motivo_prioridade=motivo,
         ))
 
     if len({chamado.id for chamado in chamados}) != len(chamados):
         raise ValueError("Cada ocorrência precisa ter um identificador único.")
+    if incluir_mapa:
+        return equipes, chamados, mapa
     return equipes, chamados

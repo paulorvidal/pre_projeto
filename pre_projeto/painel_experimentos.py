@@ -1,9 +1,10 @@
-"""Roda um cenário e usa a mesma execução no mapa e no dashboard."""
+"""Compara as duas filas no mesmo cenário e reproduz a fila por prioridade."""
 
 import argparse
 import json
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from sys import platform
 from tempfile import NamedTemporaryFile, TemporaryDirectory, mkdtemp
@@ -12,19 +13,21 @@ from threading import Event
 import pygame
 
 from despacho.ajuda import AjudaMouse
+from despacho.auditoria import MARCADOR_AUDITORIA, gerar_auditoria
 from despacho.base_ocorrencias import ler_base
 from despacho.cenario import carregar_cenario
-from despacho.cenario_apresentacao import TOTAL_CHAMADOS, gerar_cenario_apresentacao
-from despacho.dashboard import gerar_dashboard_execucao
+from despacho.cenario_apresentacao import ALTURA, LARGURA, TOTAL_CHAMADOS, TOTAL_PAREDES, gerar_cenario_apresentacao
+from despacho.dashboard import MARCADOR_DASHBOARD_EXECUCAO, gerar_dashboard_execucao, parear_resultados
+from despacho.dados_auditoria import resumir_despacho
 from despacho.experimentos import Configuracao, Resultado, carregar_historico, carregar_linhas, executar
 from despacho.tela_base import EstadoBase, TelaBase
+from despacho.tela_configuracao import CAMPOS_CENARIO, TelaConfiguracao, ler_parametros
 from despacho.tela_experimentos import TAMANHO_TELA, TelaExperimentos
 from despacho.visualizacao import ALTURA_JANELA, LARGURA_JANELA, Quadro, Reproducao
 
 
 TITULO = "Simulação de despacho"
-RESULTADOS_AVALIACAO = Path(__file__).resolve().parents[1] / "resultados"
-PASTA_RESULTADOS = RESULTADOS_AVALIACAO / "visual" / "simulacao"
+PASTA_RESULTADOS = Path(__file__).resolve().parents[1] / "resultados" / "visual" / "simulacao"
 CABECALHO = 64
 TAMANHO_JANELA = (TAMANHO_TELA[0], CABECALHO + TAMANHO_TELA[1])
 AREA_MAPA = pygame.Rect((TAMANHO_JANELA[0] - LARGURA_JANELA) // 2, CABECALHO + 8,
@@ -52,6 +55,19 @@ def configuracao_da_execucao(pasta):
     return Configuracao("simulacao", "Fila por prioridade · triagem experimental", pasta / "cenario.json", triagem=True)
 
 
+def configuracao_fifo(configuracao):
+    return replace(configuracao, chave="fifo", titulo="Fila por ordem de chegada", fifo=True)
+
+
+def carregar_resultado(configuracao):
+    csv = configuracao.cenario.with_name(f"{configuracao.chave}.csv")
+    linhas = carregar_linhas(csv)
+    quadros, equipes, mapa = carregar_historico(csv.with_suffix(".json"), incluir_mapa=True)
+    if not linhas or not quadros:
+        raise ValueError("Resultados incompletos.")
+    return Resultado(configuracao, csv, linhas, quadros, equipes, mapa=mapa)
+
+
 def gravar_referencia(destino, pasta, base):
     temporario = NamedTemporaryFile(mode="w", encoding="utf-8", dir=destino.parent, delete=False)
     caminho = Path(temporario.name)
@@ -70,25 +86,31 @@ class PainelSimulacao:
         self.arquivo_base = None
         self.perfil_base = None
         self.resultado = None
+        self.resultado_fifo = None
+        self.parametros = dict(quantidade_chamados=TOTAL_CHAMADOS, largura=LARGURA,
+                               altura=ALTURA, quantidade_paredes=TOTAL_PAREDES)
         self.reproducao = None
         self.indice_destaque = None
         self.pagina = "simulacao"
         self.executor = ThreadPoolExecutor(max_workers=2)
         self.cancelar = Event()
+        self.cancelar_execucoes = Event()
         self.leitura = None
-        self.execucao = None
+        self.execucoes = {}
         self.relatorio = None
+        self.abrir_dashboard_ao_terminar = False
         self.dashboard_precisa_atualizar = False
-        self.progresso = None
+        self.progresso = {}
         self.erro_base = ""
         self.erro_execucao = ""
         self.erro_dashboard = ""
+        self.erro_auditoria = ""
 
         arquivo_base = Path(arquivo_base) if arquivo_base is not None else None
         self.carregar_ultima_execucao(arquivo_base)
         if arquivo_base:
             self.importar_base(arquivo_base, preservar_resultado=True)
-        elif self.dashboard_precisa_atualizar:
+        if self.dashboard_precisa_atualizar:
             self.gerar_dashboard()
         if self.reproducao is None:
             self.preparar_mapa()
@@ -96,6 +118,10 @@ class PainelSimulacao:
     @property
     def caminho_dashboard(self):
         return self.resultado.csv.with_name("dashboard.html") if self.resultado else None
+
+    @property
+    def caminho_auditoria(self):
+        return self.resultado.csv.with_name("auditoria.html") if self.resultado else None
 
     def carregar_ultima_execucao(self, arquivo_base):
         try:
@@ -105,59 +131,68 @@ class PainelSimulacao:
                 return
             if dados["base"] != identificar_base(arquivo_base):
                 return
-            pasta = self.pasta_saida / nome
-            csv = pasta / "simulacao.csv"
-            linhas = carregar_linhas(csv)
-            quadros, equipes = carregar_historico(csv.with_suffix(".json"))
-            if len(linhas) != TOTAL_CHAMADOS or not quadros:
-                return
-            resultado = Resultado(configuracao_da_execucao(pasta), csv, linhas, quadros, equipes)
+            configuracao = configuracao_da_execucao(self.pasta_saida / nome)
+            resultado = carregar_resultado(configuracao)
         except (OSError, KeyError, TypeError, ValueError):
             return
         self.mostrar_resultado(resultado, reproduzindo=False)
+        mapa = resultado.mapa
+        self.parametros = dict(quantidade_chamados=len(resultado.linhas), largura=mapa.largura,
+                               altura=mapa.altura, quantidade_paredes=len(mapa.paredes))
+        try:
+            resultado_fifo = carregar_resultado(configuracao_fifo(configuracao))
+            parear_resultados(resultado, resultado_fifo)
+        except (OSError, KeyError, TypeError, ValueError):
+            return
+        self.resultado_fifo = resultado_fifo
         try:
             html = self.caminho_dashboard.read_text(encoding="utf-8")
         except (OSError, UnicodeError):
             html = ""
-        self.dashboard_precisa_atualizar = 'id="como-ler-o-projeto"' not in html
+        self.dashboard_precisa_atualizar = MARCADOR_DASHBOARD_EXECUCAO not in html
 
     def preparar_mapa(self):
         with TemporaryDirectory(prefix="previa_simulacao_") as pasta:
-            arquivo = gerar_cenario_apresentacao(Path(pasta) / "previa.json", self.perfil_base)
-            equipes, chamados = carregar_cenario(arquivo, usar_triagem=True)
+            arquivo = gerar_cenario_apresentacao(Path(pasta) / "previa.json", self.perfil_base, **self.parametros)
+            self.reproducao = self.previa(arquivo)
+
+    def previa(self, arquivo):
+        equipes, chamados, mapa = carregar_cenario(arquivo, usar_triagem=True, incluir_mapa=True)
         quadro = Quadro(0, {equipe.id: equipe.base for equipe in equipes}, (), chamados, ())
-        fonte = "Categorias da base de ocorrências" if self.perfil_base else "Categorias do exemplo fictício"
-        self.reproducao = Reproducao((quadro,), equipes=equipes, contexto=fonte, demonstracao=True)
+        contexto = f"Prévia · {len(chamados)} chamados · {mapa.largura} × {mapa.altura}"
+        return Reproducao((quadro,), equipes=equipes, mapa=mapa, contexto=contexto, demonstracao=True,
+                          controles_simples=True)
 
     def mostrar_resultado(self, resultado, *, reproduzindo):
         self.resultado = resultado
-        decisoes = [(indice, quadro.decisoes) for indice, quadro in enumerate(resultado.quadros) if quadro.decisoes]
-        primeira = decisoes[0][0] if decisoes else None
+        exemplo = resumir_despacho(resultado).exemplo
         self.indice_destaque = next(
-            (indice for indice, opcoes in decisoes if any(" aguarda " in opcao for opcao in opcoes)), primeira,
-        )
+            (indice for indice, quadro in enumerate(resultado.quadros) if quadro.rodada == exemplo[0]), None,
+        ) if exemplo else None
         self.reproducao = Reproducao(
-            resultado.quadros, equipes=resultado.equipes,
-            contexto=f"{len(resultado.linhas)} chamados · {len(resultado.equipes)} equipes",
-            reproduzindo=reproduzindo,
+            resultado.quadros, equipes=resultado.equipes, mapa=resultado.mapa,
+            contexto=f"Fila por prioridade · {len(resultado.linhas)} chamados · {len(resultado.equipes)} equipes",
+            reproduzindo=reproduzindo, controles_simples=True,
         )
 
     def importar_base(self, arquivo, *, preservar_resultado=False):
-        if self.leitura or self.execucao or self.relatorio:
+        if self.leitura or self.execucoes or self.relatorio:
             return
         self.arquivo_base = Path(arquivo)
         self.perfil_base = None
         self.erro_base = ""
         if not preservar_resultado:
             self.resultado = None
+            self.resultado_fifo = None
             self.indice_destaque = None
             self.dashboard_precisa_atualizar = False
             self.erro_execucao = self.erro_dashboard = ""
+            self.erro_auditoria = ""
             self.preparar_mapa()
         self.leitura = self.executor.submit(ler_base, self.arquivo_base, cancelar=self.cancelar)
 
     def escolher_base(self):
-        if self.leitura or self.execucao or self.relatorio:
+        if self.leitura or self.execucoes or self.relatorio:
             return
         pasta = self.arquivo_base.parent if self.arquivo_base else Path.home() / "Downloads"
         try:
@@ -188,40 +223,49 @@ class PainelSimulacao:
             arquivo=self.arquivo_base.name if self.arquivo_base else "",
             total=perfil.registros if perfil else None,
             categorias=tuple((categoria.crime, categoria.registros, categoria.local) for categoria in categorias),
-            ocupado=self.leitura is not None, simulando=bool(self.execucao or self.relatorio),
-            erro=self.erro_base, quantidade_chamados=TOTAL_CHAMADOS,
+            ocupado=self.leitura is not None, simulando=bool(self.execucoes or self.relatorio),
+            erro=self.erro_base, quantidade_chamados=self.parametros["quantidade_chamados"],
         )
 
-    def rodar(self):
-        self.pagina = "simulacao"
-        if self.resultado:
-            self.reproducao.selecionar(0)
-            self.reproducao.tecla(pygame.K_SPACE)
-            return
-        if self.leitura or self.execucao:
+    def rodar(self, campos):
+        if self.leitura or self.execucoes or self.relatorio:
             return
 
         self.erro_execucao = self.erro_dashboard = ""
+        self.erro_auditoria = ""
         try:
+            parametros = ler_parametros(campos)
             self.pasta_saida.mkdir(parents=True, exist_ok=True)
             pasta = Path(mkdtemp(prefix="execucao_", dir=self.pasta_saida))
             configuracao = configuracao_da_execucao(pasta)
-            gerar_cenario_apresentacao(configuracao.cenario, self.perfil_base)
-            self.progresso = pasta / ".progresso"
-            self.execucao = self.executor.submit(
-                executar, configuracao, pasta, cancelar=self.cancelar, tempo_limite=180, progresso=self.progresso,
-            )
+            gerar_cenario_apresentacao(configuracao.cenario, self.perfil_base, **parametros)
+            previa = self.previa(configuracao.cenario)
         except (OSError, ValueError) as erro:
             self.erro_execucao = str(erro)
+            return
+        self.parametros = parametros
+        self.reproducao = previa
+        self.pagina = "simulacao"
+        self.cancelar_execucoes.clear()
+        self.iniciar_execucao(configuracao)
+        self.iniciar_execucao(configuracao_fifo(configuracao))
 
-    def ler_progresso(self):
-        if self.progresso:
-            try:
-                rodada, chegadas = self.progresso.read_text(encoding="ascii").splitlines()[-1].split()
-                return int(rodada), int(chegadas)
-            except (OSError, IndexError, ValueError):
-                pass
-        return 0, 0
+    def iniciar_execucao(self, configuracao):
+        pasta = configuracao.cenario.parent
+        progresso = pasta / f".{configuracao.chave}.progresso"
+        self.progresso[configuracao.chave] = progresso
+        self.execucoes[configuracao.chave] = self.executor.submit(
+            executar, configuracao, pasta, cancelar=self.cancelar_execucoes, tempo_limite=180, progresso=progresso,
+        )
+
+    def ler_atendidos(self, chave):
+        progresso = self.progresso.get(chave)
+        if progresso is None:
+            return len(self.resultado.linhas) if chave == "simulacao" and self.resultado else 0
+        try:
+            return int(progresso.read_text(encoding="ascii").splitlines()[-1].split()[1])
+        except (OSError, IndexError, ValueError):
+            return 0
 
     def atualizar(self):
         if self.leitura and self.leitura.done():
@@ -233,71 +277,121 @@ class PainelSimulacao:
                 self.leitura = None
             if self.resultado is None:
                 self.preparar_mapa()
-            elif self.dashboard_precisa_atualizar:
-                self.gerar_dashboard()
 
-        if self.execucao and self.execucao.done():
-            try:
-                resultado = self.execucao.result()
-            except (OSError, ValueError, RuntimeError) as erro:
-                self.erro_execucao = str(erro)
-            else:
-                self.mostrar_resultado(resultado, reproduzindo=True)
-                self.gerar_dashboard()
-                try:
-                    fonte = self.perfil_base.arquivo if self.perfil_base else None
-                    gravar_referencia(self.referencia, resultado.csv.parent, identificar_base(fonte))
-                except OSError:
-                    self.erro_execucao = "Os arquivos foram salvos nesta execução. O atalho para reabri-la ficou indisponível."
-            finally:
-                self.execucao = None
-                self.limpar_progresso()
+        if self.execucoes:
+            self.atualizar_execucoes()
 
         if self.relatorio and self.relatorio.done():
+            abrir = self.abrir_dashboard_ao_terminar
+            self.abrir_dashboard_ao_terminar = False
+            relatorio, self.relatorio = self.relatorio, None
             try:
-                self.relatorio.result()
+                relatorio.result()
             except (OSError, ValueError) as erro:
                 self.erro_dashboard = str(erro)
             else:
                 self.dashboard_precisa_atualizar = False
-            finally:
-                self.relatorio = None
+                if abrir:
+                    self.abrir_dashboard()
+
+    def atualizar_execucoes(self):
+        if not self.cancelar_execucoes.is_set():
+            for futuro in self.execucoes.values():
+                if futuro.done() and (erro := futuro.exception()) is not None:
+                    self.erro_execucao = str(erro)
+                    self.cancelar_execucoes.set()
+                    break
+        if not all(futuro.done() for futuro in self.execucoes.values()):
+            return
+
+        execucoes = self.execucoes
+        self.execucoes = {}
+        self.limpar_progresso()
+        nova_simulacao = "simulacao" in execucoes
+        if self.cancelar_execucoes.is_set():
+            self.abrir_dashboard_ao_terminar = False
+            if nova_simulacao and self.resultado:
+                self.mostrar_resultado(self.resultado, reproduzindo=False)
+            return
+
+        self.resultado_fifo = execucoes["fifo"].result()
+        if nova_simulacao:
+            resultado = execucoes["simulacao"].result()
+            self.mostrar_resultado(resultado, reproduzindo=True)
+            try:
+                fonte = self.perfil_base.arquivo if self.perfil_base else None
+                gravar_referencia(self.referencia, resultado.csv.parent, identificar_base(fonte))
+            except OSError:
+                self.erro_execucao = "Os arquivos foram salvos nesta execução. O atalho para reabri-la ficou indisponível."
+        self.dashboard_precisa_atualizar = True
+        self.gerar_dashboard()
 
     def gerar_dashboard(self):
-        if self.resultado and not self.relatorio:
+        if self.resultado and self.resultado_fifo and not self.relatorio:
             self.erro_dashboard = ""
             self.relatorio = self.executor.submit(
-                gerar_dashboard_execucao, self.caminho_dashboard, self.resultado, perfil_base=self.perfil_base,
-                resultados_avaliacao=RESULTADOS_AVALIACAO,
+                gerar_dashboard_execucao, self.caminho_dashboard, self.resultado, self.resultado_fifo,
             )
 
     def abrir_dashboard(self):
         caminho = self.caminho_dashboard
-        if not caminho:
+        if not caminho or self.leitura or self.execucoes:
+            return
+        if self.resultado_fifo is None:
+            configuracao = self.resultado.configuracao
+            if not configuracao.cenario.is_file():
+                self.erro_dashboard = "Use Rodar comparação para comparar as filas com o mesmo cenário."
+                return
+            self.erro_execucao = self.erro_dashboard = ""
+            self.abrir_dashboard_ao_terminar = True
+            self.cancelar_execucoes.clear()
+            self.iniciar_execucao(configuracao_fifo(configuracao))
             return
         if not caminho.is_file() or self.dashboard_precisa_atualizar:
+            self.abrir_dashboard_ao_terminar = True
             self.gerar_dashboard()
             return
+        if not self.abrir_html(caminho):
+            self.erro_dashboard = f"Abra o arquivo {caminho} no navegador."
+
+    def abrir_auditoria(self):
+        caminho = self.caminho_auditoria
+        if caminho is None:
+            return
+        self.erro_auditoria = ""
+        try:
+            try:
+                conteudo = caminho.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                conteudo = ""
+            if MARCADOR_AUDITORIA not in conteudo:
+                gerar_auditoria(caminho, self.resultado)
+        except (OSError, ValueError) as erro:
+            self.erro_auditoria = f"Falha ao criar a auditoria. {erro}"
+            return
+        rodada = self.reproducao.quadro.rodada
+        if not self.abrir_html(caminho, f"#rodada-{rodada}"):
+            self.erro_auditoria = f"Abra o arquivo {caminho} no navegador."
+
+    def abrir_html(self, caminho, ancora=""):
         self.pausar_reproducao()
         try:
-            if webbrowser.open(caminho.as_uri()):
-                return
+            return webbrowser.open(caminho.as_uri() + ancora)
         except (OSError, webbrowser.Error):
-            pass
-        self.erro_dashboard = f"Abra o arquivo {caminho} no navegador."
+            return False
 
     def acionar(self, botao):
-        if botao in ("simulacao", "base"):
+        if botao in ("simulacao", "base", "configuracao"):
             self.pagina = botao
-            if botao == "base":
+            if botao != "simulacao":
                 self.pausar_reproducao()
-        elif botao == "rodar":
-            self.rodar()
         elif botao == "decisao" and self.indice_destaque is not None:
             self.pagina = "simulacao"
             self.reproducao.selecionar(self.indice_destaque)
         elif botao == "dashboard":
             self.abrir_dashboard()
+        elif botao == "auditoria":
+            self.abrir_auditoria()
         elif botao == "escolher_base":
             self.escolher_base()
 
@@ -307,16 +401,17 @@ class PainelSimulacao:
 
     def concluir(self):
         self.cancelar.set()
+        self.cancelar_execucoes.set()
         self.executor.shutdown(cancel_futures=True)
         self.limpar_progresso()
 
     def limpar_progresso(self):
-        if self.progresso:
+        for progresso in self.progresso.values():
             try:
-                self.progresso.unlink(missing_ok=True)
+                progresso.unlink(missing_ok=True)
             except OSError:
                 pass
-            self.progresso = None
+        self.progresso.clear()
 
 
 def coordenadas(posicao, area):
@@ -332,41 +427,35 @@ def desenhar_cabecalho(tela, desenho, painel, mouse):
     def botao(chave, rotulo, x, largura, ajuda, **opcoes):
         desenho.botao(tela, botoes, mouse, chave, rotulo, (x, 13, largura, 38), ajuda=ajuda, **opcoes)
 
-    botao("simulacao", "Mapa", 28, 88, "Veja a fila, o mapa e os movimentos das equipes.", ativo=painel.pagina == "simulacao")
-    botao("base", "Dados da base", 128, 144, "Veja de onde vêm os tipos e locais dos chamados.", ativo=painel.pagina == "base")
-    dashboard = painel.caminho_dashboard
-    preparando_dashboard = bool(painel.relatorio or painel.dashboard_precisa_atualizar and painel.leitura)
-    texto_dashboard = "Ver resultados" if dashboard and dashboard.is_file() else "Resultados"
-    if preparando_dashboard:
-        texto_dashboard = "Preparando resultados…"
-    botao("dashboard", texto_dashboard, 284, 174,
-          "Abre os gráficos desta execução e a comparação com FIFO dos testes anteriores.",
-          habilitado=bool(dashboard) and not preparando_dashboard)
+    if painel.pagina == "base":
+        botao("configuracao", "Voltar às opções", 28, 154, "Volta às opções da simulação.")
+        return botoes, list(desenho.alvos_ajuda)
+    if painel.pagina == "configuracao":
+        botao("simulacao", "Voltar ao mapa", 28, 154, "Volta à simulação no mapa.")
+        return botoes, list(desenho.alvos_ajuda)
 
-    status = f"{TOTAL_CHAMADOS} chamados · 2 equipes"
-    texto_acao = "Rodar simulação"
-    if painel.leitura:
+    ocupado = bool(painel.execucoes or painel.leitura or painel.relatorio)
+    botao("rodar_direto", "Rodar comparação", 28, 178,
+          "Roda FIFO e prioridade com o mesmo mapa e os mesmos chamados.",
+          primario=True, habilitado=not ocupado)
+    botao("dashboard", "Ver resultados", 217, 148,
+          "Mostra as respostas às duas perguntas do trabalho.", habilitado=bool(painel.resultado) and not ocupado)
+    botao("configuracao", "Opções", 376, 91,
+          "Ajuste o cenário, veja a base de ocorrências ou consulte a auditoria.")
+
+    if painel.execucoes:
+        prioridade = painel.ler_atendidos("simulacao")
+        fifo = painel.ler_atendidos("fifo")
+        total = (painel.parametros["quantidade_chamados"] if "simulacao" in painel.execucoes
+                 else len(painel.resultado.linhas))
+        status = f"Prioridade {prioridade}/{total} · FIFO {fifo}/{total}"
+    elif painel.leitura:
         status = "Lendo os tipos e locais da base…"
-    if painel.execucao:
-        rodada, chegadas = painel.ler_progresso()
-        status = f"Rodada {rodada} · {chegadas}/{TOTAL_CHAMADOS} chamados atendidos"
-        texto_acao = "Simulação em andamento"
-    elif painel.resultado:
-        replay = painel.reproducao
-        if replay.quadro.rodada == painel.resultado.quadros[-1].rodada:
-            estado = "Concluída"
-        else:
-            estado = "Em reprodução" if replay.reproduzindo else "Pausada"
-        status = f"{estado} · por prioridade"
-        texto_acao = "Rever do início"
-    tem_destaque = painel.pagina == "simulacao" and painel.indice_destaque is not None
-    desenho.texto(tela, status, 475, 24, "botao", "#aabbd2", largura=224 if tem_destaque else 368)
-    if tem_destaque:
-        botao("decisao", "Ver decisão", 710, 137,
-              "Vai até uma rodada em que o despachante decidiu esperar ou enviar uma equipe e pausa o mapa.")
-    botao("rodar", texto_acao, 860, 232,
-          "Roda o cenário uma vez. Para rever, volta à primeira rodada da execução salva.",
-          primario=True, habilitado=not (painel.execucao or painel.leitura and not painel.resultado))
+    elif painel.relatorio:
+        status = "Preparando resultados…"
+    else:
+        status = ""
+    desenho.texto(tela, status, 484, 24, "botao", "#aabbd2", largura=608)
     return botoes, list(desenho.alvos_ajuda)
 
 
@@ -379,11 +468,27 @@ def main(pasta_saida=PASTA_RESULTADOS, *, base=None):
         escala = min(1, (largura - 40) / TAMANHO_JANELA[0], (altura - 72) / TAMANHO_JANELA[1])
         pygame.display.set_mode(tuple(round(dimensao * escala) for dimensao in TAMANHO_JANELA), pygame.RESIZABLE)
         pygame.display.set_caption(TITULO)
-        desenho, tela_base, ajuda = TelaExperimentos(), TelaBase(), AjudaMouse()
+        desenho, tela_base, tela_configuracao, ajuda = TelaExperimentos(), TelaBase(), TelaConfiguracao(), AjudaMouse()
+        tela_configuracao.abrir(painel.parametros)
         superficie = pygame.Surface(TAMANHO_JANELA)
         conteudo = superficie.subsurface((0, CABECALHO, *TAMANHO_TELA))
         mapa = superficie.subsurface(AREA_MAPA)
         relogio = pygame.time.Clock()
+
+        def acionar(botao):
+            if botao == "configuracao" and painel.pagina != "configuracao":
+                if painel.pagina == "simulacao":
+                    tela_configuracao.abrir(painel.parametros)
+                pygame.key.start_text_input()
+            if botao in CAMPOS_CENARIO:
+                tela_configuracao.focar(botao)
+            elif botao == "rodar":
+                painel.rodar(tela_configuracao.valores)
+            elif botao == "rodar_direto":
+                painel.rodar(painel.parametros)
+            else:
+                painel.acionar(botao)
+
         while True:
             intervalo = relogio.tick(30)
             painel.atualizar()
@@ -398,12 +503,22 @@ def main(pasta_saida=PASTA_RESULTADOS, *, base=None):
                 locais = tela_base.desenhar(conteudo, painel.estado_base(), (mouse[0], mouse[1] - CABECALHO))
                 botoes.update((nome, rect.move(0, CABECALHO)) for nome, rect in locais.items())
                 alvos.extend((rect.move(0, CABECALHO), texto) for rect, texto in tela_base.alvos_ajuda)
+            elif painel.pagina == "configuracao":
+                locais = tela_configuracao.desenhar(
+                    conteudo, (mouse[0], mouse[1] - CABECALHO),
+                    erro=painel.erro_execucao or painel.erro_auditoria or painel.erro_dashboard,
+                    ocupado=bool(painel.leitura or painel.execucoes or painel.relatorio),
+                    tem_resultado=painel.resultado is not None and not painel.execucoes,
+                    tem_decisao=painel.indice_destaque is not None,
+                )
+                botoes.update((nome, rect.move(0, CABECALHO)) for nome, rect in locais.items())
+                alvos.extend((rect.move(0, CABECALHO), texto) for rect, texto in tela_configuracao.alvos_ajuda)
             else:
                 alvos.extend((rect.move(AREA_MAPA.x, AREA_MAPA.y), texto)
                              for rect, texto in painel.reproducao.desenhar(mapa))
 
-            erro = painel.erro_execucao or painel.erro_dashboard
-            if erro:
+            erro = painel.erro_execucao or painel.erro_dashboard or painel.erro_auditoria
+            if erro and painel.pagina != "configuracao":
                 aviso = pygame.Rect(28, TAMANHO_JANELA[1] - 32, TAMANHO_JANELA[0] - 56, 29)
                 pygame.draw.rect(superficie, "#3e2633", aviso, border_radius=6)
                 desenho.texto(superficie, erro, aviso.x + 12, aviso.y + 5, "pequena", "#ffb6bd", largura=aviso.width - 24)
@@ -415,7 +530,7 @@ def main(pasta_saida=PASTA_RESULTADOS, *, base=None):
             pygame.display.flip()
 
             for evento in pygame.event.get():
-                if evento.type == pygame.QUIT or (evento.type == pygame.KEYDOWN and evento.key == pygame.K_ESCAPE):
+                if evento.type == pygame.QUIT:
                     return
                 if evento.type == pygame.DROPFILE:
                     painel.importar_base(evento.file)
@@ -426,13 +541,27 @@ def main(pasta_saida=PASTA_RESULTADOS, *, base=None):
                     posicao = coordenadas(evento.pos, area)
                     botao = next((nome for nome, caixa in botoes.items() if caixa.collidepoint(posicao)), None)
                     if botao:
-                        painel.acionar(botao)
+                        acionar(botao)
                     elif reproducao and AREA_MAPA.collidepoint(posicao):
                         reproducao.clicar((posicao[0] - AREA_MAPA.x, posicao[1] - AREA_MAPA.y))
-                elif evento.type == pygame.KEYDOWN and reproducao:
-                    if evento.key == pygame.K_RETURN and "rodar" in botoes:
-                        painel.rodar()
-                    else:
+                elif evento.type == pygame.TEXTINPUT and painel.pagina == "configuracao":
+                    tela_configuracao.digitar(evento.text)
+                elif evento.type == pygame.KEYDOWN:
+                    if evento.key == pygame.K_ESCAPE:
+                        if painel.pagina == "configuracao":
+                            painel.acionar("simulacao")
+                        elif painel.pagina == "base":
+                            acionar("configuracao")
+                        else:
+                            return
+                    elif painel.pagina == "configuracao":
+                        if evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                            acionar("rodar")
+                        else:
+                            tela_configuracao.teclar(evento.key, evento.mod)
+                    elif reproducao and evento.key == pygame.K_RETURN and "rodar_direto" in botoes:
+                        acionar("rodar_direto")
+                    elif reproducao:
                         reproducao.tecla(evento.key)
                 elif evento.type == pygame.MOUSEWHEEL and reproducao and AREA_MAPA.collidepoint(mouse):
                     reproducao.rolar(evento.y)
@@ -442,6 +571,6 @@ def main(pasta_saida=PASTA_RESULTADOS, *, base=None):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Uma simulação de despacho com 20 chamados e dashboard")
+    parser = argparse.ArgumentParser(description="Simulação de despacho com cenário configurável e dashboard")
     parser.add_argument("--base", type=Path, help="caminho do CSV ou CSV.GZ da base de ocorrências")
     main(base=parser.parse_args().base)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 from collections.abc import Iterable
 from dataclasses import dataclass
 from html import escape
@@ -11,9 +10,12 @@ from statistics import mean
 from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING
 
+from .dados_auditoria import nome_equipe, resumir_despacho
+
 if TYPE_CHECKING:
     from .base_ocorrencias import PerfilBase
-    from .experimentos import Resultado
+    from .dados_auditoria import DecisaoAuditada
+    from .experimentos import Linha, Resultado
 
 
 @dataclass(frozen=True)
@@ -144,13 +146,13 @@ def descrever_diferenca(a: int | None, b: int | None) -> tuple[str, str]:
     return "aumentou", f"{diferenca} {unidade} a mais"
 
 
-def desenhar_barra(tempo: int | None, maior: int, serie: str) -> str:
+def desenhar_barra(tempo: float | None, maior: float, serie: str) -> str:
     if tempo is None:
         return "—"
     largura = tempo * 100 / maior
     unidade = "rodada" if tempo == 1 else "rodadas"
     return (
-        f'<div class="medida"><strong>{tempo}<span class="somente-leitor"> {unidade}</span></strong>'
+        f'<div class="medida"><strong>{formatar_numero(tempo)}<span class="somente-leitor"> {unidade}</span></strong>'
         f'<span class="trilho" aria-hidden="true"><span class="barra serie-{serie}" '
         f'style="width:{largura:.2f}%"></span></span></div>'
     )
@@ -341,297 +343,300 @@ def gravar_html(caminho: Path, html: str) -> Path:
     return caminho
 
 
+MARCADOR_DASHBOARD_EXECUCAO = 'id="resultados-com-linha-do-tempo"'
+
 ESTILO_EXECUCAO = """
-.execucao {
-    --espera: #834bab;
-    --trajeto: #167b94;
-    --chegadas: #176e67;
-    max-width: 74rem;
+.execucao { max-width: 66rem; }
+.execucao header { margin-bottom: 1.25rem; }
+.execucao header > p { margin: .45rem 0 0; }
+.execucao .comparacao { margin-top: 1rem; }
+.execucao .comparacao p { color: var(--secundaria); }
+.detalhes > summary { cursor: pointer; font-size: 1.08rem; font-weight: 650; }
+.detalhes[open] > summary { margin-bottom: .85rem; }
+.detalhes > p { margin-bottom: .8rem; }
+.medias th, .medias td { text-align: center; }
+.medias th:first-child { width: 20%; text-align: left; }
+.medias th:nth-child(2) { width: 14%; }
+.medias th:last-child { width: 15%; }
+.medias .geral { background: #f7fafc; }
+.medidas-gerais {
+    display: flex; flex-wrap: wrap; gap: .55rem 2rem; padding: .8rem 0 0;
+    margin: .5rem 0 0; border-top: 1px solid var(--linha);
 }
-.execucao header { margin-bottom: 1.55rem; }
-.execucao header > p { margin-bottom: 0; }
-.leitura { margin: 0 0 1.25rem; color: var(--secundaria); }
-.leitura details { margin-top: .4rem; }
-.leitura summary { cursor: pointer; color: var(--foco); font-weight: 600; }
-.leitura dt { color: var(--tinta); font-weight: 700; }
-.leitura dd { margin: 0 0 .7rem; }
-.leitura dd p + p { margin-top: .3rem; }
-.metricas, .graficos { display: grid; gap: 1rem; }
-.metricas { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 1.25rem; }
-.metrica, .grafico {
-    background: var(--superficie); border: 1px solid var(--linha); border-radius: .9rem;
+.medidas-gerais > div { display: flex; flex-wrap: wrap; gap: 0 .7rem; }
+.medidas-gerais dt { color: var(--secundaria); font-weight: 600; }
+.medidas-gerais dd { margin: 0; }
+.detalhe-chamados { min-width: 39rem; }
+.detalhe-chamados th, .detalhe-chamados td { text-align: center; }
+.detalhe-chamados thead th { width: auto; }
+.detalhe-chamados th[scope="row"], .detalhe-chamados th:first-child[rowspan] { text-align: left; }
+.detalhe-chamados thead tr:last-child th { font-size: .78rem; font-weight: 500; }
+.detalhe-chamados tbody tr:nth-child(even) { background: #f8fafc; }
+.numero { font-variant-numeric: tabular-nums; }
+.propostas-equipes { margin: .85rem 0 .65rem; padding: .85rem 1rem; border: 1px solid var(--linha);
+    border-radius: .65rem; background: #f7fafc; }
+.propostas-equipes figcaption { margin-bottom: .65rem; }
+.previsao-eixo, .previsao-opcao { display: flex; justify-content: space-between; gap: .25rem .8rem; flex-wrap: wrap; }
+.previsao-eixo { font-size: .8rem; color: var(--secundaria); margin-bottom: .5rem; }
+.previsao-linha + .previsao-linha { margin-top: .75rem; }
+.previsao-escolhida { color: #155c42; font-size: .8rem; font-weight: 600; margin-left: .4rem; }
+.previsao-trilho { display: flex; height: .8rem; margin: .32rem 0; background: #e3ebf2;
+    border-radius: .25rem; overflow: hidden; }
+.previsao-espera { background: #d7a043; }
+.previsao-trajeto { background: var(--b); }
+.previsao-total { background: var(--a); }
+.previsao-conta { display: flex; flex-wrap: wrap; gap: .15rem .8rem; color: var(--secundaria); font-size: .88rem; }
+.decisao p + p { margin-top: .45rem; }
+.decisao-urgente { margin-top: .8rem; padding-top: .6rem; border-top: 1px solid var(--linha); }
+.decisao-urgente summary { cursor: pointer; font-weight: 600; }
+@media print {
+    .detalhe-chamados { min-width: 0; }
+    .execucao .comparacao { break-inside: auto; }
+    .execucao tr { break-inside: avoid; }
 }
-.metrica { padding: .95rem 1.05rem; }
-.metrica dt { color: var(--secundaria); font-size: .88rem; }
-.metrica dd { margin: .2rem 0 0; font-weight: 700; font-size: clamp(1.2rem, 3vw, 1.8rem); }
-.metrica dd small { color: var(--secundaria); font-weight: 500; font-size: .85rem; }
-.graficos { grid-template-columns: minmax(0, 2.15fr) minmax(16rem, 1fr); align-items: start; }
-.grafico { padding: clamp(.75rem, 2vw, 1.25rem); }
-.legenda-execucao, .grafico p { color: var(--secundaria); font-size: .88rem; }
-.opcoes-grafico { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; margin: .6rem 0 .8rem; }
-.opcoes-grafico select { font: inherit; color: var(--tinta); background: white; padding: .25rem; border: 1px solid var(--linha); border-radius: .35rem; }
-.espera { background: var(--espera); }
-.trajeto { background: var(--trajeto); }
-.chegadas { background: var(--chegadas); }
-.respostas { margin: 0; padding: 0; list-style: none; }
-.resposta {
-    display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(4rem, 2fr) 2rem;
-    gap: .5rem; align-items: center; padding: .46rem 0; border-top: 1px solid var(--linha);
-}
-.resposta[hidden] { display: none; }
-.chamado-nome { min-width: 0; }
-.chamado-nome > span { display: block; color: var(--secundaria); font-size: .78rem; overflow-wrap: anywhere; }
-.nivel { display: inline-block; margin-left: .3rem; padding: 0 .35rem; border-radius: .3rem; font: 650 .72rem/1.55 system-ui; }
-.nivel-baixa { background: #e7edf4; color: #364e60; }
-.nivel-moderada { background: #e5f2fb; color: #24546d; }
-.nivel-alta { background: #fff0d6; color: #714418; }
-.nivel-critica { background: #fde3df; color: #89322c; }
-.barra-tempo { display: flex; height: .76rem; align-items: stretch; background: #edf1f5; border-radius: .25rem; overflow: hidden; }
-.barra-tempo > span { flex: 0 0 auto; }
-.tempo-total { text-align: right; font-variant-numeric: tabular-nums; }
-.eixo { display: flex; justify-content: space-between; color: var(--secundaria); font-size: .75rem; }
-.histograma {
-    height: 5.5rem; display: flex; gap: .17rem; align-items: end;
-    margin: 1.1rem 0 .15rem; padding: 0; border-bottom: 1px solid var(--linha); list-style: none;
-}
-.intervalo { flex: 1; display: flex; align-items: end; height: 100%; min-width: 0; }
-.intervalo .termo { width: 100%; min-height: .4rem; background: #e2eceb; overflow: visible; }
-.intervalo .termo.chegadas { background: var(--chegadas); }
-.intervalo .termo.chegadas::before {
-    content: attr(data-chegadas); position: absolute; bottom: calc(100% + .12rem); left: 50%;
-    transform: translateX(-50%); color: var(--secundaria); font-size: .7rem; text-decoration: none;
-}
-.intervalo:nth-child(n+5) .dica { left: auto; right: 0; }
-.equipe-grafico { margin-top: 1.25rem; padding-top: .9rem; border-top: 1px solid var(--linha); }
-.equipe-grafico h3 { font-size: 1rem; margin: 0 0 .5rem; }
-.equipe-quantidade { display: grid; grid-template-columns: 2rem 1fr 2rem; align-items: center; gap: .4rem; margin: .42rem 0; font-size: .88rem; }
-@media (max-width: 50rem) { .graficos { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 30rem) {
-    .metricas, .graficos { gap: .5rem; }
-    .metrica { padding: .65rem .5rem; }
-    .metrica dd small { display: block; }
-    .nivel { margin-left: 0; }
-}
-@media print { .opcoes-grafico { display: none; } .resposta { break-inside: avoid; } }
 """
 
 
-def desenhar_respostas_execucao(resultado: Resultado) -> str:
-    tipos = {c.id: c.crime for c in resultado.quadros[-1].chamados} if resultado.quadros else {}
-    niveis = {"Baixa": "baixa", "Moderada": "moderada", "Alta": "alta", "Crítica": "critica"}
-    linhas = sorted(resultado.linhas, key=lambda linha: (-linha.resposta, linha.chamado))
-    escala = max(1, max((linha.resposta for linha in linhas), default=0))
-    itens = []
-    niveis_presentes = set()
-    for linha in linhas:
-        tempo_trajeto = linha.chegada - linha.despacho
-        espera, trajeto = linha.espera * 100 / escala, tempo_trajeto * 100 / escala
-        nivel = niveis.get(linha.nivel, "baixa")
-        niveis_presentes.add(nivel)
-        chamado = escape(linha.chamado)
-        tipo = escape(tipos.get(linha.chamado, ""))
-        rotulo = escape(linha.nivel)
-        descricao = f"Espera de {linha.espera} e trajeto de {tempo_trajeto}, em rodadas."
-        itens.append(f"""<li class="resposta" data-nivel="{nivel}">
-  <div class="chamado-nome"><strong>{chamado}</strong> <small class="nivel nivel-{nivel}">{rotulo}</small><span>{tipo}</span></div>
-  <div class="barra-tempo" role="img" aria-label="{descricao}" title="{descricao}">
-    <span class="espera" style="width:{espera:.2f}%"></span><span class="trajeto" style="width:{trajeto:.2f}%"></span>
-  </div>
-  <strong class="tempo-total">{linha.resposta}<span class="somente-leitor"> rodadas no total</span></strong>
-</li>""")
-
-    opcoes = "".join(
-        f'<option value="{valor}">{nome}</option>' for nome, valor in niveis.items() if valor in niveis_presentes
-    )
-    filtro = f"""<label>Prioridade <select id="filtro"><option value="">Todas</option>{opcoes}</select></label>""" if len(niveis_presentes) > 1 else ""
-    itens_html = "\n".join(itens) or '<li class="vazio">Nenhuma chegada registrada.</li>'
-    espera = termo("Espera", "Do registro do chamado até o despacho de uma equipe.", "espera-info")
-    trajeto = termo("Trajeto", "Do despacho até a equipe chegar ao local.", "trajeto-info")
-    return f"""<section class="grafico" aria-labelledby="resposta-titulo">
-  <h2 id="resposta-titulo">Tempo de resposta por chamado</h2>
-  <p>Do registro à chegada da equipe · em rodadas · maior tempo primeiro</p>
-  <div class="opcoes-grafico legenda-execucao">
-    <span><span class="serie espera" aria-hidden="true"></span>{espera}</span>
-    <span><span class="serie trajeto" aria-hidden="true"></span>{trajeto}</span>
-    {filtro}
-    <span id="contagem-visivel" role="status">{len(linhas)} de {len(linhas)} chamados</span>
-  </div>
-  <ul class="respostas" id="respostas">{itens_html}</ul>
-</section>"""
+def formatar_numero(valor: float) -> str:
+    return f"{valor:.2f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
-def desenhar_chegadas_execucao(resultado: Resultado) -> str:
-    chegadas = [linha.chegada for linha in resultado.linhas]
-    histograma = '<p class="vazio">Nenhuma chegada registrada.</p>'
-    if chegadas:
-        ultima = max(chegadas)
-        passo = max(1, (ultima + 12) // 12)
-        contagens = [0] * (ultima // passo + 1)
-        for rodada in chegadas:
-            contagens[rodada // passo] += 1
-        maximo = max(contagens)
-        colunas = []
-        for i, quantidade in enumerate(contagens):
-            inicio, fim = i * passo, min((i + 1) * passo - 1, ultima)
-            intervalo = f"Rodada {inicio}" if inicio == fim else f"Rodadas {inicio} a {fim}"
-            dica = f"{intervalo} · {quantidade} {'chegada' if quantidade == 1 else 'chegadas'}"
-            classe = "chegadas" if quantidade else ""
-            colunas.append(f"""<li class="intervalo">
-  <span class="termo {classe}" style="height:{quantidade * 100 / maximo:.2f}%" data-chegadas="{quantidade}"
-        tabindex="0" aria-label="{dica}" aria-describedby="intervalo-{i}">
-    <span class="dica" id="intervalo-{i}" role="tooltip">{dica}</span>
-  </span>
-</li>""")
-        barras = "\n".join(colunas)
-        histograma = f"""<ul class="histograma" aria-label="Chegadas ao longo da simulação">{barras}</ul>
-<div class="eixo"><span>Rodada 0</span><span>Rodada {ultima}</span></div>"""
-
-    equipes = {equipe.id: 0 for equipe in resultado.equipes}
-    for linha in resultado.linhas:
-        equipe = linha.equipe.rsplit("_", 1)[0]
-        equipes[equipe] = equipes.get(equipe, 0) + 1
-    total = max(1, len(resultado.linhas))
-    nomes = {equipe.id: equipe.nome for equipe in resultado.equipes}
-    distribuicao = []
-    for i, (equipe, quantidade) in enumerate(equipes.items()):
-        nome = nomes.get(equipe, equipe)
-        legenda = termo(equipe, nome, f"equipe-{i}")
-        distribuicao.append(f"""<div class="equipe-quantidade">
-  <span>{legenda}</span>
-  <span class="trilho" aria-hidden="true"><span class="barra chegadas" style="width:{quantidade * 100 / total:.2f}%"></span></span>
-  <strong>{quantidade}<span class="somente-leitor"> chamados</span></strong>
-</div>""")
-    conteudo_equipes = "\n".join(distribuicao)
-    por_equipe = f'<div class="equipe-grafico"><h3>Chegadas por equipe</h3>{conteudo_equipes}</div>' if distribuicao else ""
-    return f"""<section class="grafico" aria-labelledby="chegadas-titulo">
-  <h2 id="chegadas-titulo">Chegadas ao longo da simulação</h2>
-  <p>Cada barra agrupa chegadas em um intervalo de rodadas.</p>
-  {histograma}
-  {por_equipe}
-</section>"""
+def diferenca_execucao(delta: float) -> str:
+    if not delta:
+        return '<span class="igual">0</span>'
+    classe, sinal = ("reduziu", "−") if delta < 0 else ("aumentou", "+")
+    return f'<span class="{classe}">{sinal}{formatar_numero(abs(delta))}</span>'
 
 
-@dataclass(frozen=True)
-class CasoDaAvaliacao:
-    entrada: int
-    prioridade: int
-    nivel: str
-    equipe: str
-    despacho: int
-    resposta: int
-
-
-def ler_avaliacao_anterior(pasta: Path, fila: str, regra: str) -> dict[str, CasoDaAvaliacao]:
-    sufixo = "aguarda" if regra == "pode_aguardar" else "livres"
-    try:
-        with (pasta / f"{fila}_{sufixo}.csv").open(encoding="utf-8-sig", newline="") as arquivo:
-            casos = {}
-            for linha in csv.DictReader(arquivo, delimiter=";", strict=True):
-                if (linha["cenario"], linha["fila"], linha["regra_equipe"]) != ("dados_simulados.json", fila, regra):
-                    return {}
-                chamado, equipe = linha["chamado"], linha["equipe"]
-                if not chamado or not equipe or chamado in casos:
-                    return {}
-                casos[chamado] = CasoDaAvaliacao(
-                    int(linha["entrada"]), int(linha["prioridade"]), linha["nivel"],
-                    equipe.rsplit("_", 1)[0], int(linha["despacho"]), int(linha["resposta"]),
-                )
-            return casos
-    except (OSError, csv.Error, KeyError, ValueError, TypeError):
+def assinatura_chamados(resultado: Resultado) -> dict:
+    if not resultado.quadros:
         return {}
+    return {
+        chamado.id: (chamado.destino, chamado.entrada, chamado.prioridade, chamado.crime, chamado.local)
+        for chamado in resultado.quadros[-1].chamados
+    }
 
 
-def exemplos_da_avaliacao(pasta: Path | None) -> tuple[str, str]:
-    if pasta is None:
-        return "", ""
+def parear_resultados(resultado: Resultado, resultado_fifo: Resultado) -> list[tuple[Linha, Linha]]:
+    prioridade, fifo = resultado.configuracao, resultado_fifo.configuracao
+    if (
+        prioridade.fifo or not fifo.fifo
+        or prioridade.cenario != fifo.cenario
+        or prioridade.triagem != fifo.triagem
+        or prioridade.somente_livres != fifo.somente_livres
+        or resultado.mapa != resultado_fifo.mapa
+        or resultado.equipes != resultado_fifo.equipes
+    ):
+        raise ValueError("A comparação precisa das duas filas no mesmo cenário, com a mesma regra de despacho.")
 
-    prioridade = ler_avaliacao_anterior(pasta, "prioridade", "pode_aguardar")
-    if not prioridade:
-        return "", ""
+    por_prioridade = {linha.chamado: linha for linha in resultado.linhas}
+    por_fila = {linha.chamado: linha for linha in resultado_fifo.linhas}
+    chamados = assinatura_chamados(resultado)
+    if (
+        not chamados or chamados != assinatura_chamados(resultado_fifo)
+        or chamados.keys() != por_fila.keys() or chamados.keys() != por_prioridade.keys()
+        or len(por_fila) != len(resultado_fifo.linhas) or len(por_prioridade) != len(resultado.linhas)
+    ):
+        raise ValueError("A comparação precisa dos mesmos chamados completos nas duas simulações.")
 
-    def mesmos_chamados(outro):
-        return prioridade.keys() == outro.keys() and all(
-            (caso.entrada, caso.prioridade) == (outro[chamado].entrada, outro[chamado].prioridade)
-            for chamado, caso in prioridade.items()
+    pares = [(por_fila[chamado], por_prioridade[chamado]) for chamado in sorted(chamados)]
+    for na_fila, com_prioridade in pares:
+        _, entrada, nota, _, _ = chamados[na_fila.chamado]
+        if (
+            (na_fila.entrada, na_fila.prioridade) != (entrada, nota)
+            or (com_prioridade.entrada, com_prioridade.prioridade) != (entrada, nota)
+            or na_fila.nivel != com_prioridade.nivel
+        ):
+            raise ValueError(f"Confira a prioridade e a entrada de {na_fila.chamado} nas duas simulações.")
+    return pares
+
+
+def desenhar_medias(pares: list[tuple[Linha, Linha]]) -> str:
+    grupos = [("Geral", pares)]
+    niveis = dict.fromkeys(p[0].nivel for p in sorted(pares, key=lambda par: -par[0].prioridade))
+    for nivel in niveis:
+        grupos.append((nivel, [par for par in pares if par[0].nivel == nivel]))
+
+    medias = [
+        (
+            nivel, len(grupo), mean(f.resposta for f, _ in grupo), mean(p.resposta for _, p in grupo),
+            mean(p.resposta - f.resposta for f, p in grupo),
+        )
+        for nivel, grupo in grupos
+    ]
+    escala = max(1, max(max(fifo, prioridade) for _, _, fifo, prioridade, _ in medias))
+    linhas = []
+    for i, (nivel, n, fifo, prioridade, delta) in enumerate(medias):
+        classe = ' class="geral"' if i == 0 else ""
+        linhas.append(f"""<tr{classe}>
+    <th scope="row">{escape(nivel)}</th><td class="numero">{n}</td>
+    <td>{desenhar_barra(fifo, escala, 'a')}</td>
+    <td>{desenhar_barra(prioridade, escala, 'b')}</td>
+    <td class="numero">{diferenca_execucao(delta)}</td>
+  </tr>""")
+
+    corpo = "\n".join(linhas)
+    return f"""<section class="comparacao" aria-labelledby="titulo-medias">
+  <h2 id="titulo-medias">Como a ordenação por prioridade, em comparação com a ordem de chegada,
+    influencia o tempo de resposta às ocorrências de diferentes níveis de prioridade?</h2>
+  <p>Resposta média em rodadas, da entrada à chegada. Na coluna Diferença, um valor abaixo de zero indica que a
+    prioridade reduziu o tempo em relação ao FIFO.</p>
+  <table class="medias" aria-labelledby="titulo-medias">
+    <thead><tr>
+      <th scope="col">Nível</th><th scope="col">Chamados</th>
+      <th scope="col"><span class="serie serie-a" aria-hidden="true"></span>FIFO</th>
+      <th scope="col"><span class="serie serie-b" aria-hidden="true"></span>Prioridade</th>
+      <th scope="col">Diferença</th>
+    </tr></thead>
+    <tbody>{corpo}</tbody>
+  </table>
+</section>"""
+
+
+def desenhar_chamados_pareados(pares: list[tuple[Linha, Linha]]) -> str:
+    linhas = []
+    for fifo, prioridade in pares:
+        linhas.append(f"""<tr>
+    <th scope="row">{escape(fifo.chamado)}</th><td>{escape(fifo.nivel)}</td>
+    <td class="numero">{fifo.resposta}</td><td class="numero">{prioridade.resposta}</td>
+    <td class="numero">{diferenca_execucao(prioridade.resposta - fifo.resposta)}</td>
+    <td class="numero">{fifo.espera}</td><td class="numero">{prioridade.espera}</td>
+    <td class="numero">{fifo.passos}</td><td class="numero">{prioridade.passos}</td>
+  </tr>""")
+    corpo = "\n".join(linhas)
+    espera_fifo = formatar_numero(mean(f.espera for f, _ in pares))
+    espera_prioridade = formatar_numero(mean(p.espera for _, p in pares))
+    passos_fifo = formatar_numero(mean(f.passos for f, _ in pares))
+    passos_prioridade = formatar_numero(mean(p.passos for _, p in pares))
+    return f"""<details class="comparacao detalhes">
+  <summary id="titulo-chamados">Chamados e demais métricas</summary>
+  <p>A espera vai do registro ao despacho, em rodadas. Os passos contam as células percorridas pela equipe.</p>
+  <div class="quadro-tabela" role="region" aria-label="Comparação por chamado" tabindex="0">
+    <table class="detalhe-chamados" aria-labelledby="titulo-chamados">
+      <colgroup span="1"></colgroup><colgroup span="1"></colgroup>
+      <colgroup span="3"></colgroup><colgroup span="2"></colgroup><colgroup span="2"></colgroup>
+      <thead>
+        <tr><th rowspan="2" scope="col">Chamado</th><th rowspan="2" scope="col">Nível</th>
+          <th colspan="3" scope="colgroup">Resposta</th><th colspan="2" scope="colgroup">Espera</th>
+          <th colspan="2" scope="colgroup">Passos</th></tr>
+        <tr><th scope="col">FIFO</th><th scope="col">Prioridade</th><th scope="col">Diferença</th>
+          <th scope="col">FIFO</th><th scope="col">Prioridade</th>
+          <th scope="col">FIFO</th><th scope="col">Prioridade</th></tr>
+      </thead>
+      <tbody>{corpo}</tbody>
+    </table>
+  </div>
+  <dl class="medidas-gerais">
+    <div><dt>Espera média</dt><dd>FIFO <strong>{espera_fifo}</strong> · Prioridade <strong>{espera_prioridade}</strong> rodadas</dd></div>
+    <div><dt>Passos por chamado</dt><dd>FIFO <strong>{passos_fifo}</strong> · Prioridade <strong>{passos_prioridade}</strong> em média</dd></div>
+  </dl>
+</details>"""
+
+
+def formatar_rodadas(quantidade: int) -> str:
+    return f"{quantidade} {'rodada' if quantidade == 1 else 'rodadas'}"
+
+
+def desenhar_exemplo_decisao(rodada: int, decisao: DecisaoAuditada, linha: Linha, equipes: set[str]) -> str:
+    maior_previsao = max(p.total for p in decisao.propostas)
+    escala = max(1, maior_previsao)
+    propostas = []
+    for proposta in decisao.propostas:
+        equipe = escape(proposta.equipe)
+        escolhida = proposta.equipe == decisao.equipe
+        escolha = '<span class="previsao-escolhida">Escolha do despachante</span>' if escolhida else ""
+        rotulo = equipe
+        if proposta.espera is not None and proposta.trajeto is not None:
+            rotulo = f"Esperar {equipe}" if proposta.espera else f"Enviar {equipe} agora"
+            faixa = (
+                f'<span class="previsao-espera" style="width:{100 * proposta.espera / escala:.2f}%"></span>'
+                f'<span class="previsao-trajeto" style="width:{100 * proposta.trajeto / escala:.2f}%"></span>'
+            )
+            disponibilidade = "Livre agora"
+            if proposta.espera:
+                disponibilidade = (
+                    '<span class="serie previsao-espera" aria-hidden="true"></span>'
+                    f"{formatar_rodadas(proposta.espera)} até ficar livre"
+                )
+            conta = (
+                f"<span>{disponibilidade}</span>"
+                '<span><span class="serie previsao-trajeto" aria-hidden="true"></span>'
+                f"{formatar_rodadas(proposta.trajeto)} de trajeto</span>"
+            )
+        else:
+            faixa = f'<span class="previsao-total" style="width:{100 * proposta.total / escala:.2f}%"></span>'
+            conta = "O histórico registrou apenas o tempo total previsto."
+
+        propostas.append(f"""<div class="previsao-linha">
+    <div class="previsao-opcao"><strong>{rotulo}{escolha}</strong><span>Previsão de {formatar_rodadas(proposta.total)}</span></div>
+    <div class="previsao-trilho" aria-hidden="true">{faixa}</div>
+    <div class="previsao-conta">{conta}</div>
+  </div>""")
+
+    equipe = escape(decisao.equipe)
+    if decisao.acao == "aguardar":
+        escolhida = next(proposta for proposta in decisao.propostas if proposta.equipe == decisao.equipe)
+        livre = next(
+            proposta for proposta in decisao.propostas if proposta.equipe != decisao.equipe and proposta.espera == 0
+        )
+        diferenca = formatar_rodadas(livre.total - escolhida.total)
+        motivo = f"O despachante manteve o chamado na fila. {equipe} previa chegar {diferenca} antes da equipe livre."
+    else:
+        motivo = f"Enviar {equipe}. {escape(decisao.motivo)}"
+
+    equipe_chegada = escape(nome_equipe(linha.equipe, equipes))
+    tempo = formatar_rodadas(linha.chegada - rodada)
+    return f"""<figure class="propostas-equipes">
+  <figcaption><strong>{escape(decisao.chamado)} · Prioridade {escape(linha.nivel.lower())}</strong> · Consulta na rodada {rodada}</figcaption>
+  <div class="previsao-eixo" aria-hidden="true"><span>Agora</span><span>+{formatar_rodadas(maior_previsao)}</span></div>
+  {''.join(propostas)}
+</figure>
+<p>{motivo}</p>
+<p><strong>Chegada registrada.</strong> {equipe_chegada} chegou na rodada {linha.chegada}, {tempo} a partir da decisão.</p>"""
+
+
+def desenhar_decisao_execucao(resultado: Resultado) -> str:
+    regra = "O despachante escolhe a equipe livre com o menor trajeto."
+    if not resultado.configuracao.somente_livres:
+        regra = (
+            "Cada proposta soma o tempo até a equipe ficar livre e o tempo de trajeto. "
+            "Nos chamados de prioridade baixa ou moderada, o despachante pode esperar se a equipe ocupada prever chegar antes. "
+            "Nos de prioridade alta ou crítica, sai a equipe livre com o menor trajeto assim que houver uma disponível."
         )
 
-    livres = ler_avaliacao_anterior(pasta, "prioridade", "somente_livres")
-    exemplo_equipe = ""
-    if mesmos_chamados(livres):
-        for chamado, quando_aguarda in prioridade.items():
-            quando_sai = livres[chamado]
-            if (
-                quando_aguarda.equipe != quando_sai.equipe
-                and quando_aguarda.despacho > quando_sai.despacho
-                and quando_aguarda.resposta < quando_sai.resposta
-            ):
-                exemplo_equipe = (
-                    f"Enviar {escape(quando_sai.equipe)}, que estava livre, deu {quando_sai.resposta} rodadas "
-                    f"de resposta para {escape(chamado)}. Aguardar {escape(quando_aguarda.equipe)} deu "
-                    f"{quando_aguarda.resposta} rodadas."
-                )
-                break
+    linhas = {linha.chamado: linha for linha in resultado.linhas}
+    resumo = resumir_despacho(resultado)
+    detalhes = ""
+    if resumo.exemplo:
+        rodada, decisao = resumo.exemplo
+        equipes = {equipe.id for equipe in resultado.equipes}
+        detalhes = f"""{desenhar_exemplo_decisao(rodada, decisao, linhas[decisao.chamado], equipes)}
+  <p>Na fila por prioridade, o despachante escolheu esperar mesmo com outra equipe livre em
+    <strong>{resumo.chamados_com_espera} de {len(linhas)} chamados</strong>.</p>
+  <p>No aplicativo, <strong>Opções → Ver decisão no mapa</strong> abre a rodada do exemplo acima.</p>"""
+        if resumo.exemplo_urgente and resumo.exemplo_urgente != resumo.exemplo:
+            rodada_urgente, decisao_urgente = resumo.exemplo_urgente
+            detalhes += f"""
+<details class="decisao-urgente">
+  <summary>Ver um chamado urgente em que a equipe livre saiu na hora</summary>
+  {desenhar_exemplo_decisao(rodada_urgente, decisao_urgente, linhas[decisao_urgente.chamado], equipes)}
+</details>"""
 
-    fifo = ler_avaliacao_anterior(pasta, "fifo", "pode_aguardar")
-    exemplo_fila = ""
-    if mesmos_chamados(fifo):
-        mudancas = []
-        for nivel in ("Crítica", "Baixa"):
-            for chamado, caso in prioridade.items():
-                antes = fifo[chamado].resposta
-                if caso.nivel == nivel and caso.resposta != antes:
-                    mudancas.append(
-                        f"{escape(chamado)} ({caso.nivel.lower()}) passou de {antes} para {caso.resposta} rodadas."
-                    )
-                    break
-        if mudancas:
-            exemplo_fila = "Ao mudar de FIFO para prioridade, "
-            exemplo_fila += " ".join(mudancas)
-
-    return exemplo_equipe, exemplo_fila
-
-
-def desenhar_leitura_da_execucao(resultado: Resultado, resultados_avaliacao: Path | None) -> str:
-    fila = "por ordem de chegada (FIFO)" if resultado.configuracao.fifo else "por prioridade"
-    equipe, comparacao = exemplos_da_avaliacao(resultados_avaliacao)
-    exemplo_equipe = f"<p>{equipe}</p>" if equipe else ""
-    exemplo_fila = f"<p>{comparacao}</p>" if comparacao else ""
-    contexto = "<p>Os exemplos vêm da avaliação anterior, no cenário original.</p>" if equipe or comparacao else ""
-    return f"""<section class="leitura" aria-label="Como ler o dashboard">
-  <p><strong>Como ler.</strong> Esta execução usa fila {fila}. O tempo de resposta soma a espera pelo despacho e o trajeto até a chegada.</p>
-  <details id="como-ler-o-projeto">
-    <summary>Como isso se liga à proposta?</summary>
-    {contexto}
-    <dl>
-      <dt>Qual equipe chega antes?</dt>
-      <dd><p>Cada equipe informa o tempo até ficar livre e o tempo de trajeto. O despachante usa essas propostas para decidir se envia uma equipe agora ou espera.</p>{exemplo_equipe}</dd>
-      <dt>O que muda quando a fila usa prioridade?</dt>
-      <dd><p>A avaliação roda os mesmos chamados com as mesmas regras de equipe e muda só a fila. Um teste usa ordem de chegada (FIFO) e o outro usa prioridade.</p>{exemplo_fila}</dd>
-    </dl>
-  </details>
+    return f"""<section class="comparacao decisao" aria-labelledby="titulo-decisao">
+  <h2 id="titulo-decisao">Como a troca de propostas sobre disponibilidade e custos de deslocamento orienta a escolha
+    da equipe responsável e a decisão de manter uma ocorrência na fila?</h2>
+  <p>{regra}</p>
+  {detalhes}
 </section>"""
 
 
-def gerar_dashboard_execucao(
-    caminho: Path, resultado: Resultado, *, perfil_base: PerfilBase | None = None,
-    resultados_avaliacao: Path | None = None,
-) -> Path:
-    """Grava um dashboard offline dos resultados de uma única execução."""
-    chamados = resultado.linhas
-    tempos = [linha.resposta for linha in chamados]
-    quadro_final = resultado.quadros[-1].chamados if resultado.quadros else ()
-    total = len({linha.chamado for linha in chamados} | {chamado.id for chamado in quadro_final})
-    media = f"{mean(tempos):.1f}".replace(".", ",") if tempos else "—"
-    maior = max(tempos) if tempos else "—"
-    numero_equipes = len(resultado.equipes)
-    equipes = "equipe" if numero_equipes == 1 else "equipes"
-    rodada = termo("rodadas", "Uma rodada é uma etapa do relógio da simulação.", "unidade-execucao")
-    fonte = "O cenário usa categorias fictícias de tipo e local."
-    if perfil_base is not None:
-        nome = escape(perfil_base.arquivo.name)
-        registros = f"{perfil_base.registros:,}".replace(",", ".")
-        fonte = f"Os tipos de ocorrência e os locais usam categorias de {registros} registros de {nome}."
-
+def gerar_dashboard_execucao(caminho: Path, resultado: Resultado, resultado_fifo: Resultado) -> Path:
+    """Grava as duas políticas de fila comparadas no mesmo cenário sorteado."""
+    pares = parear_resultados(resultado, resultado_fifo)
+    mapa = resultado.mapa
+    unidade_chamados = "chamado" if len(pares) == 1 else "chamados"
+    unidade_equipes = "equipe" if len(resultado.equipes) == 1 else "equipes"
+    unidade_paredes = "parede" if len(mapa.paredes) == 1 else "paredes"
     html = f"""<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -641,35 +646,18 @@ def gerar_dashboard_execucao(
   <style>{ESTILO}{ESTILO_EXECUCAO}</style>
 </head>
 <body>
-<main class="execucao">
+<main class="execucao" {MARCADOR_DASHBOARD_EXECUCAO}>
   <header>
     <h1>Resultados da simulação</h1>
-    <p>1 execução · {numero_equipes} {equipes} · cenário fictício</p>
+    <p>1 sorteio · {len(pares)} {unidade_chamados} · {len(resultado.equipes)} {unidade_equipes}
+      · grade {mapa.largura} × {mapa.altura} · {len(mapa.paredes)} {unidade_paredes}</p>
+    <p>Mapa, equipes, chamados e regra de despacho são iguais nas duas execuções. A fila muda de ordem de chegada
+      (FIFO) para maior prioridade primeiro.</p>
   </header>
-  {desenhar_leitura_da_execucao(resultado, resultados_avaliacao)}
-  <dl class="metricas">
-    <div class="metrica"><dt>Chamados atendidos</dt><dd>{len(chamados)} <small>de {total}</small></dd></div>
-    <div class="metrica"><dt>Tempo médio de resposta</dt><dd>{media} <small>{rodada}</small></dd></div>
-    <div class="metrica"><dt>Maior tempo de resposta</dt><dd>{maior} <small>rodadas</small></dd></div>
-  </dl>
-  <div class="graficos">
-    {desenhar_respostas_execucao(resultado)}
-    {desenhar_chegadas_execucao(resultado)}
-  </div>
-  <footer>{fonte} Posições no mapa, rodadas de entrada e sinais de triagem são simulados.</footer>
+  {desenhar_decisao_execucao(resultado)}
+  {desenhar_medias(pares)}
+  {desenhar_chamados_pareados(pares)}
 </main>
-<script>
-const filtro = document.getElementById("filtro");
-filtro?.addEventListener("change", () => {{
-  const linhas = Array.from(document.querySelectorAll(".resposta"));
-  let visiveis = 0;
-  for (const linha of linhas) {{
-    linha.hidden = Boolean(filtro.value) && linha.dataset.nivel !== filtro.value;
-    if (!linha.hidden) visiveis++;
-  }}
-  document.getElementById("contagem-visivel").textContent = `${{visiveis}} de ${{linhas.length}} chamados`;
-}});
-</script>
 </body>
 </html>
 """
