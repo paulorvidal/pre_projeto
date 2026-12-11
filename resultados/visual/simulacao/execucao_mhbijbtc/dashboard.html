@@ -100,19 +100,27 @@ footer { color: var(--secundaria); font-size: .9rem; margin-top: 1.25rem; }
 }
 
 .execucao {
-    --espera: #834bab;
+    --espera: #a96e18;
     --trajeto: #167b94;
     --chegadas: #176e67;
     max-width: 74rem;
 }
 .execucao header { margin-bottom: 1.55rem; }
 .execucao header > p { margin-bottom: 0; }
-.leitura { margin: 0 0 1.25rem; color: var(--secundaria); }
-.leitura details { margin-top: .4rem; }
-.leitura summary { cursor: pointer; color: var(--foco); font-weight: 600; }
-.leitura dt { color: var(--tinta); font-weight: 700; }
-.leitura dd { margin: 0 0 .7rem; }
-.leitura dd p + p { margin-top: .3rem; }
+.fila-comparacao { margin: 0 0 1.65rem; }
+.fila-cenarios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.fila-tempos { background: var(--superficie); border: 1px solid var(--linha); border-radius: .65rem; padding: .65rem .8rem; }
+.fila-tempos:only-child { grid-column: 1 / -1; }
+.fila-tempos h3 { margin: 0 0 .45rem; font-size: 1rem; }
+.fila-tempos th, .fila-tempos td { padding: .36rem .35rem; }
+.fila-tempos thead th:first-child { width: 30%; }
+.fila-tempos .numero { text-align: center; font-variant-numeric: tabular-nums; }
+.fila-comparacao details { margin-top: .8rem; }
+.fila-comparacao summary { cursor: pointer; color: var(--foco); font-weight: 600; }
+.fila-comparacao details .fila-cenarios { margin-top: .45rem; }
+.escolha-equipe { margin-top: .75rem; color: var(--secundaria); font-size: .9rem; }
+.titulo-execucao { margin-bottom: .8rem; }
+.titulo-execucao p { margin-top: .25rem; color: var(--secundaria); font-size: .9rem; }
 .metricas, .graficos { display: grid; gap: 1rem; }
 .metricas { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 1.25rem; }
 .metrica, .grafico {
@@ -162,7 +170,7 @@ footer { color: var(--secundaria); font-size: .9rem; margin-top: 1.25rem; }
 .equipe-grafico { margin-top: 1.25rem; padding-top: .9rem; border-top: 1px solid var(--linha); }
 .equipe-grafico h3 { font-size: 1rem; margin: 0 0 .5rem; }
 .equipe-quantidade { display: grid; grid-template-columns: 2rem 1fr 2rem; align-items: center; gap: .4rem; margin: .42rem 0; font-size: .88rem; }
-@media (max-width: 50rem) { .graficos { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 50rem) { .graficos, .fila-cenarios { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 30rem) {
     .metricas, .graficos { gap: .5rem; }
     .metrica { padding: .65rem .5rem; }
@@ -176,21 +184,123 @@ footer { color: var(--secundaria); font-size: .9rem; margin-top: 1.25rem; }
 <main class="execucao">
   <header>
     <h1>Resultados da simulação</h1>
-    <p>1 execução · 2 equipes · cenário fictício</p>
   </header>
-  <section class="leitura" aria-label="Como ler o dashboard">
-  <p><strong>Como ler.</strong> Esta execução usa fila por prioridade. O tempo de resposta soma a espera pelo despacho e o trajeto até a chegada.</p>
-  <details id="como-ler-o-projeto">
-    <summary>Como isso se liga à proposta?</summary>
-    <p>Os exemplos vêm da avaliação anterior, no cenário original.</p>
-    <dl>
-      <dt>Qual equipe chega antes?</dt>
-      <dd><p>Cada equipe informa o tempo até ficar livre e o tempo de trajeto. O despachante usa essas propostas para decidir se envia uma equipe agora ou espera.</p><p>Enviar E1, que estava livre, deu 21 rodadas de resposta para OC003. Aguardar E2 deu 17 rodadas.</p></dd>
-      <dt>O que muda quando a fila usa prioridade?</dt>
-      <dd><p>A avaliação roda os mesmos chamados com as mesmas regras de equipe e muda só a fila. Um teste usa ordem de chegada (FIFO) e o outro usa prioridade.</p><p>Ao mudar de FIFO para prioridade, OC004 (crítica) passou de 14 para 8 rodadas. OC003 (baixa) passou de 7 para 17 rodadas.</p></dd>
-    </dl>
+  <section class="comparacao fila-comparacao" id="comparacao-fifo" aria-labelledby="titulo-fifo">
+  <h2 id="titulo-fifo">FIFO × prioridade</h2>
+  <p>Testes com quatro chamados por cenário. FIFO segue a ordem de chegada.
+  Nos dois modos, o despachante pode aguardar uma equipe. Diferença = prioridade − FIFO, em rodadas.</p>
+  <div class="fila-cenarios"><div class="fila-tempos">
+  <h3>Cenário original</h3>
+  <table aria-label="Cenário original · tempo em rodadas">
+    <thead><tr><th scope="col">Chamado</th><th scope="col">FIFO</th><th scope="col">Prioridade</th><th scope="col">Diferença</th></tr></thead>
+    <tbody><tr>
+    <th scope="row">OC001<small>Moderada</small></th>
+    <td class="numero">4</td><td class="numero">4</td>
+    <td class="numero diferenca igual"><span aria-hidden="true">0</span><span class="somente-leitor">Sem mudança</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC002<small>Moderada</small></th>
+    <td class="numero">8</td><td class="numero">8</td>
+    <td class="numero diferenca igual"><span aria-hidden="true">0</span><span class="somente-leitor">Sem mudança</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC003<small>Baixa</small></th>
+    <td class="numero">7</td><td class="numero">17</td>
+    <td class="numero diferenca aumentou"><span aria-hidden="true">+10</span><span class="somente-leitor">10 rodadas a mais</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC004<small>Crítica</small></th>
+    <td class="numero">14</td><td class="numero">8</td>
+    <td class="numero diferenca reduziu"><span aria-hidden="true">-6</span><span class="somente-leitor">6 rodadas a menos</span></td>
+  </tr></tbody>
+  </table>
+</div>
+<div class="fila-tempos">
+  <h3>Chegadas simultâneas</h3>
+  <table aria-label="Chegadas simultâneas · tempo em rodadas">
+    <thead><tr><th scope="col">Chamado</th><th scope="col">FIFO</th><th scope="col">Prioridade</th><th scope="col">Diferença</th></tr></thead>
+    <tbody><tr>
+    <th scope="row">OC001<small>Moderada</small></th>
+    <td class="numero">4</td><td class="numero">4</td>
+    <td class="numero diferenca igual"><span aria-hidden="true">0</span><span class="somente-leitor">Sem mudança</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC002<small>Moderada</small></th>
+    <td class="numero">8</td><td class="numero">12</td>
+    <td class="numero diferenca aumentou"><span aria-hidden="true">+4</span><span class="somente-leitor">4 rodadas a mais</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC003<small>Baixa</small></th>
+    <td class="numero">7</td><td class="numero">7</td>
+    <td class="numero diferenca igual"><span aria-hidden="true">0</span><span class="somente-leitor">Sem mudança</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC004<small>Crítica</small></th>
+    <td class="numero">15</td><td class="numero">3</td>
+    <td class="numero diferenca reduziu"><span aria-hidden="true">-12</span><span class="somente-leitor">12 rodadas a menos</span></td>
+  </tr></tbody>
+  </table>
+</div></div><details>
+    <summary>Ver a comparação com despacho apenas de equipes livres</summary>
+    <div class="fila-cenarios"><div class="fila-tempos">
+  <h3>Cenário original</h3>
+  <table aria-label="Cenário original · tempo em rodadas">
+    <thead><tr><th scope="col">Chamado</th><th scope="col">FIFO</th><th scope="col">Prioridade</th><th scope="col">Diferença</th></tr></thead>
+    <tbody><tr>
+    <th scope="row">OC001<small>Moderada</small></th>
+    <td class="numero">4</td><td class="numero">4</td>
+    <td class="numero diferenca igual"><span aria-hidden="true">0</span><span class="somente-leitor">Sem mudança</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC002<small>Moderada</small></th>
+    <td class="numero">8</td><td class="numero">8</td>
+    <td class="numero diferenca igual"><span aria-hidden="true">0</span><span class="somente-leitor">Sem mudança</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC003<small>Baixa</small></th>
+    <td class="numero">7</td><td class="numero">21</td>
+    <td class="numero diferenca aumentou"><span aria-hidden="true">+14</span><span class="somente-leitor">14 rodadas a mais</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC004<small>Crítica</small></th>
+    <td class="numero">14</td><td class="numero">8</td>
+    <td class="numero diferenca reduziu"><span aria-hidden="true">-6</span><span class="somente-leitor">6 rodadas a menos</span></td>
+  </tr></tbody>
+  </table>
+</div>
+<div class="fila-tempos">
+  <h3>Chegadas simultâneas</h3>
+  <table aria-label="Chegadas simultâneas · tempo em rodadas">
+    <thead><tr><th scope="col">Chamado</th><th scope="col">FIFO</th><th scope="col">Prioridade</th><th scope="col">Diferença</th></tr></thead>
+    <tbody><tr>
+    <th scope="row">OC001<small>Moderada</small></th>
+    <td class="numero">4</td><td class="numero">4</td>
+    <td class="numero diferenca igual"><span aria-hidden="true">0</span><span class="somente-leitor">Sem mudança</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC002<small>Moderada</small></th>
+    <td class="numero">8</td><td class="numero">12</td>
+    <td class="numero diferenca aumentou"><span aria-hidden="true">+4</span><span class="somente-leitor">4 rodadas a mais</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC003<small>Baixa</small></th>
+    <td class="numero">7</td><td class="numero">7</td>
+    <td class="numero diferenca igual"><span aria-hidden="true">0</span><span class="somente-leitor">Sem mudança</span></td>
+  </tr>
+<tr>
+    <th scope="row">OC004<small>Crítica</small></th>
+    <td class="numero">15</td><td class="numero">3</td>
+    <td class="numero diferenca reduziu"><span aria-hidden="true">-12</span><span class="somente-leitor">12 rodadas a menos</span></td>
+  </tr></tbody>
+  </table>
+</div></div>
   </details>
+  <p class="escolha-equipe"><strong>Escolha da equipe.</strong> No cenário original, OC003 levou 21 rodadas com E1 livre e 17 ao aguardar E2.</p>
 </section>
+  <div class="titulo-execucao">
+    <h2>Simulação de 20 chamados</h2>
+    <p>2 equipes · fila por prioridade · uma execução</p>
+  </div>
   <dl class="metricas">
     <div class="metrica"><dt>Chamados atendidos</dt><dd>20 <small>de 20</small></dd></div>
     <div class="metrica"><dt>Tempo médio de resposta</dt><dd>11,8 <small><span class="termo" tabindex="0" aria-describedby="unidade-execucao">rodadas<span class="dica" id="unidade-execucao" role="tooltip">Uma rodada é uma etapa do relógio da simulação.</span></span></small></dd></div>
@@ -199,7 +309,7 @@ footer { color: var(--secundaria); font-size: .9rem; margin-top: 1.25rem; }
   <div class="graficos">
     <section class="grafico" aria-labelledby="resposta-titulo">
   <h2 id="resposta-titulo">Tempo de resposta por chamado</h2>
-  <p>Do registro à chegada da equipe · em rodadas · maior tempo primeiro</p>
+  <p>Do registro à chegada da equipe, em rodadas.</p>
   <div class="opcoes-grafico legenda-execucao">
     <span><span class="serie espera" aria-hidden="true"></span><span class="termo" tabindex="0" aria-describedby="espera-info">Espera<span class="dica" id="espera-info" role="tooltip">Do registro do chamado até o despacho de uma equipe.</span></span></span>
     <span><span class="serie trajeto" aria-hidden="true"></span><span class="termo" tabindex="0" aria-describedby="trajeto-info">Trajeto<span class="dica" id="trajeto-info" role="tooltip">Do despacho até a equipe chegar ao local.</span></span></span>
@@ -348,8 +458,8 @@ footer { color: var(--secundaria); font-size: .9rem; margin-top: 1.25rem; }
 </li></ul>
 </section>
     <section class="grafico" aria-labelledby="chegadas-titulo">
-  <h2 id="chegadas-titulo">Chegadas ao longo da simulação</h2>
-  <p>Cada barra agrupa chegadas em um intervalo de rodadas.</p>
+  <h2 id="chegadas-titulo">Chegadas por rodada</h2>
+  <p>Cada barra soma as chegadas de um grupo de rodadas.</p>
   <ul class="histograma" aria-label="Chegadas ao longo da simulação"><li class="intervalo">
   <span class="termo chegadas" style="height:100.00%" data-chegadas="3"
         tabindex="0" aria-label="Rodadas 0 a 4 · 3 chegadas" aria-describedby="intervalo-0">
@@ -429,7 +539,7 @@ footer { color: var(--secundaria); font-size: .9rem; margin-top: 1.25rem; }
 </div></div>
 </section>
   </div>
-  <footer>Os tipos de ocorrência e os locais usam categorias de 628.377 registros de ocorrencias (1).csv.gz. Posições no mapa, rodadas de entrada e sinais de triagem são simulados.</footer>
+  <footer>Os campos <code>crime</code> e <code>local</code> de ocorrencias (1).csv.gz (628.377 registros) fornecem as categorias. Posições, rodadas de entrada e sinais de triagem vêm do cenário fictício.</footer>
 </main>
 <script>
 const filtro = document.getElementById("filtro");
