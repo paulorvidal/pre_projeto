@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from time import monotonic
 
-from .cenario import Chamado, DadosEquipe
+from .cenario import MAPA_PADRAO, Chamado, DadosEquipe, MapaCenario, mapa_dos_dados
 from .visualizacao import Quadro
 
 
@@ -47,23 +47,25 @@ class Resultado:
     linhas: tuple[Linha, ...]
     quadros: tuple[Quadro, ...]
     equipes: tuple[DadosEquipe, ...]
+    mapa: MapaCenario = MAPA_PADRAO
 
 
 class FalhaExperimento(RuntimeError):
     pass
 
 
-def exportar_historico(arquivo, quadros, equipes):
+def exportar_historico(arquivo, quadros, equipes, *, mapa=MAPA_PADRAO):
     arquivo.parent.mkdir(parents=True, exist_ok=True)
     dados = {
         "quadros": [asdict(quadro) for quadro in quadros],
         "equipes": [asdict(equipe) for equipe in equipes],
+        "mapa": mapa.como_json(),
     }
     with arquivo.open("w", encoding="utf-8") as saida:
         json.dump(dados, saida, ensure_ascii=False)
 
 
-def carregar_historico(arquivo):
+def carregar_historico(arquivo, *, incluir_mapa=False):
     dados = json.loads(arquivo.read_text(encoding="utf-8"))
     equipes = tuple(DadosEquipe(**{**equipe, "base": tuple(equipe["base"])}) for equipe in dados["equipes"])
     quadros = tuple(
@@ -76,6 +78,8 @@ def carregar_historico(arquivo):
         )
         for quadro in dados["quadros"]
     )
+    if incluir_mapa:
+        return quadros, equipes, mapa_dos_dados(dados)
     return quadros, equipes
 
 
@@ -95,11 +99,13 @@ def carregar_linhas(arquivo):
         )
 
 
-def executar_processo(comando, titulo, cancelar, tempo_limite):
+def executar_processo(comando, titulo, cancelar, tempo_limite, progresso=None):
     if cancelar is not None and cancelar.is_set():
         raise FalhaExperimento("Execução cancelada.")
 
+    progresso = Path(progresso) if progresso is not None else None
     limite = monotonic() + tempo_limite
+    ultimo_tamanho = 0
     with subprocess.Popen(
         comando, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -108,8 +114,18 @@ def executar_processo(comando, titulo, cancelar, tempo_limite):
             while True:
                 if cancelar is not None and cancelar.is_set():
                     raise FalhaExperimento("Execução cancelada.")
+                if progresso is not None:
+                    try:
+                        tamanho = progresso.stat().st_size
+                    except OSError:
+                        tamanho = ultimo_tamanho
+                    if tamanho > ultimo_tamanho:
+                        ultimo_tamanho = tamanho
+                        limite = monotonic() + tempo_limite
                 restante = limite - monotonic()
                 if restante <= 0:
+                    if progresso is not None:
+                        raise FalhaExperimento(f"{titulo} ficou {tempo_limite:g} segundos sem avançar.")
                     raise FalhaExperimento(f"{titulo} excedeu {tempo_limite:g} segundos de execução.")
                 try:
                     saida, erros = processo.communicate(timeout=min(restante, 0.25))
@@ -156,13 +172,13 @@ def executar(configuracao, pasta_saida, *, cancelar: Event | None = None, tempo_
         if progresso is not None:
             comando.extend(("--progresso", str(progresso)))
 
-        executar_processo(comando, configuracao.titulo, cancelar, tempo_limite)
+        executar_processo(comando, configuracao.titulo, cancelar, tempo_limite, progresso=progresso)
         linhas = carregar_linhas(csv_provisorio)
-        quadros, equipes = carregar_historico(historico_provisorio)
+        quadros, equipes, mapa = carregar_historico(historico_provisorio, incluir_mapa=True)
         if not quadros:
             raise FalhaExperimento(f"{configuracao.titulo} terminou sem rodadas para reproduzir.")
 
         historico_provisorio.replace(arquivo_historico)
         csv_provisorio.replace(arquivo_csv)
 
-    return Resultado(configuracao, arquivo_csv, linhas, quadros, equipes)
+    return Resultado(configuracao, arquivo_csv, linhas, quadros, equipes, mapa)

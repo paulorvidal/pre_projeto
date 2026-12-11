@@ -2,7 +2,7 @@
   "equipes": [
     {
       "id_equipe": "E1",
-      "nome": "Patrulha Leste",
+      "nome": "Equipe",
       "especialidade": "Resposta inicial",
       "integrantes": 2,
       "posicao_base": [
@@ -12,7 +12,7 @@
     },
     {
       "id_equipe": "E2",
-      "nome": "Patrulha Oeste",
+      "nome": "Equipe",
       "especialidade": "Atendimento especializado",
       "integrantes": 2,
       "posicao_base": [

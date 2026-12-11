@@ -72,7 +72,6 @@ class PerfilBase:
     categorias: tuple[CategoriaBase, ...]
 
 
-@lru_cache(maxsize=256)
 def normalizar(valor: str) -> str:
     decomposicao = unicodedata.normalize("NFKD", valor)
     sem_acentos = "".join(letra for letra in decomposicao if not unicodedata.combining(letra))
@@ -86,9 +85,9 @@ def ler_base(arquivo: Path, *, cancelar: Event | None = None) -> PerfilBase:
 
     arquivo = Path(arquivo).resolve()
     abrir = gzip.open if arquivo.suffix.lower() == ".gz" else open
+    normalizar_campo = lru_cache(maxsize=256)(normalizar)
     crimes = Counter()
     locais_por_crime = defaultdict(Counter)
-    rotulos = {}
     registros = 0
 
     with abrir(arquivo, "rt", encoding="utf-8-sig", newline="") as entrada:
@@ -109,14 +108,12 @@ def ler_base(arquivo: Path, *, cancelar: Event | None = None) -> PerfilBase:
                     raise ValueError(f"Quantidade de colunas inesperada na linha {leitor.line_num}.")
 
                 registros += 1
-                classe = normalizar(linha[coluna_crime])
-                if classe in SEM_CATEGORIA:
+                chave_crime = normalizar_campo(linha[coluna_crime])
+                if chave_crime in SEM_CATEGORIA:
                     continue
+                classe = CRIMES.get(chave_crime, "Outros tipos")
                 crimes[classe] += 1
-                if classe not in rotulos:
-                    rotulo_original = " ".join(linha[coluna_crime].replace("_", " ").split())
-                    rotulos[classe] = CRIMES.get(classe, rotulo_original.capitalize())
-                local = LOCAIS.get(normalizar(linha[coluna_local]))
+                local = LOCAIS.get(normalizar_campo(linha[coluna_local]))
                 if local is not None:
                     locais_por_crime[classe][local] += 1
         except csv.Error as erro:
@@ -131,7 +128,7 @@ def ler_base(arquivo: Path, *, cancelar: Event | None = None) -> PerfilBase:
     for classe in sorted(crimes, key=lambda classe: (-crimes[classe], classe)):
         locais = locais_por_crime[classe]
         mais_comum = min(locais, key=lambda local: (-locais[local], local), default=None)
-        categorias.append(CategoriaBase(rotulos[classe], crimes[classe], mais_comum))
+        categorias.append(CategoriaBase(classe, crimes[classe], mais_comum))
     return PerfilBase(arquivo, registros, colunas, tuple(categorias))
 
 
